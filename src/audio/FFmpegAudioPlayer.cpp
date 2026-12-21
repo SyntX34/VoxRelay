@@ -99,6 +99,11 @@ bool FFmpegAudioPlayer::PlayURI(const std::string& uri,
             ffmpegCmd.push_back(Utils::FormatDuration(*position));
             position_ = static_cast<double>(*position);
         }
+        ffmpegCmd.push_back("-re");
+        ffmpegCmd.push_back("-probesize");
+        ffmpegCmd.push_back("65536");
+        ffmpegCmd.push_back("-analyzeduration");
+        ffmpegCmd.push_back("500000");
         ffmpegCmd.push_back("-i");
         ffmpegCmd.push_back("pipe:0");
     } else {
@@ -118,6 +123,11 @@ bool FFmpegAudioPlayer::PlayURI(const std::string& uri,
             ffmpegCmd.push_back(Utils::FormatDuration(*position));
             position_ = static_cast<double>(*position);
         }
+        ffmpegCmd.push_back("-re");
+        ffmpegCmd.push_back("-probesize");
+        ffmpegCmd.push_back("65536");
+        ffmpegCmd.push_back("-analyzeduration");
+        ffmpegCmd.push_back("500000");
         ffmpegCmd.push_back("-i");
         ffmpegCmd.push_back("pipe:0");
     }
