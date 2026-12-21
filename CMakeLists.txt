@@ -17,6 +17,7 @@ set(VOXRELAY_CORE_SOURCES
     src/core/Utils.cpp
     src/core/Config.cpp
     src/core/Process.cpp
+    src/core/ProcessMonitor.cpp
     src/net/Socket.cpp
     src/net/HttpClient.cpp
     src/net/AsyncClient.cpp
@@ -47,7 +48,7 @@ target_compile_definitions(voxrelay_core PUBLIC VOXRELAY_VERSION="${VOXRELAY_VER
 
 if(WIN32)
     target_compile_definitions(voxrelay_core PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
-    target_link_libraries(voxrelay_core PUBLIC ws2_32)
+    target_link_libraries(voxrelay_core PUBLIC ws2_32 psapi)
 else()
     find_package(Threads REQUIRED)
     target_link_libraries(voxrelay_core PUBLIC Threads::Threads)

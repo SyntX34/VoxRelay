@@ -1,6 +1,7 @@
 #include "gui/GuiServer.hpp"
 #include "core/Json.hpp"
 #include "core/Logger.hpp"
+#include "core/ProcessMonitor.hpp"
 #include "core/Utils.hpp"
 
 #include <fstream>
@@ -47,6 +48,35 @@ const char* kDashboardHtml = R"HTML(<!DOCTYPE html>
   .muted { color: var(--muted); font-size: 0.82rem; }
   .logs { background: #0a0c10; border: 1px solid var(--border); border-radius: 6px; padding: 10px; height: 220px; overflow-y: auto; font-family: Consolas, monospace; font-size: 0.78rem; line-height: 1.45; white-space: pre-wrap; }
   .slider-row { display: grid; grid-template-columns: 80px 1fr 50px; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.85rem; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .tab-btn { background: transparent; color: var(--muted); border: 1px solid transparent; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .tab-btn.active { background: #1e2433; color: var(--text); border-color: var(--border); }
+  .hidden { display: none !important; }
+  .pv-wrap { max-width: 920px; margin: 0 auto; }
+  .pv-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+  @media (max-width: 720px) { .pv-metrics { grid-template-columns: repeat(2, 1fr); } }
+  .pv-metric { background: #12151d; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+  .pv-metric .val { font-size: 1.45rem; font-weight: 700; margin-bottom: 4px; }
+  .pv-metric .lbl { font-size: 0.8rem; color: var(--muted); }
+  .pv-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 720px) { .pv-charts { grid-template-columns: 1fr; } }
+  .pv-chart-card { background: #12151d; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .pv-chart-hdr { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); margin-bottom: 8px; }
+  canvas.spark { width: 100%; height: 96px; display: block; }
+  table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-bottom: 20px; }
+  table.pv-table th { text-align: left; color: var(--muted); font-weight: 500; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  table.pv-table td { padding: 10px 6px; border-bottom: 1px solid #1d2230; }
+  table.pv-table th:not(:first-child), table.pv-table td:not(:first-child) { text-align: right; }
+  .pv-detail-row { display: flex; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid #1d2230; font-size: 0.88rem; }
+  .pv-detail-row span:first-child { color: #cbd5e1; }
+  .pv-detail-row span:last-child { font-weight: 600; }
+  .spike-badge { background: rgba(239,68,68,0.2); color: #f87171; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; margin-left: 8px; font-weight: 600; }
+  .switch { position: relative; display: inline-block; width: 42px; height: 22px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider-toggle { position: absolute; cursor: pointer; inset: 0; background: #2d3548; border-radius: 22px; transition: .2s; }
+  .slider-toggle:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + .slider-toggle { background: #6366f1; }
+  .switch input:checked + .slider-toggle:before { transform: translateX(20px); }
 </style>
 </head>
 <body>
@@ -58,6 +88,13 @@ const char* kDashboardHtml = R"HTML(<!DOCTYPE html>
     <button onclick="apiPost('/api/reload')" class="secondary">Reload Config</button>
   </div>
 </header>
+
+<div class="tabs">
+  <button id="tabBtnDash" class="tab-btn active" onclick="switchTab('dash')">Dashboard</button>
+  <button id="tabBtnProc" class="tab-btn" onclick="switchTab('proc')">Process Viewer</button>
+</div>
+
+<div id="tabDash">
 
 <div class="grid">
   <div class="card">
@@ -110,8 +147,151 @@ const char* kDashboardHtml = R"HTML(<!DOCTYPE html>
   <h2>Live Logs</h2>
   <div class="logs" id="logBox"></div>
 </div>
+</div>
+
+<div id="tabProc" class="pv-wrap hidden">
+  <h2 style="font-size:1.35rem;margin-bottom:6px">Process Viewer</h2>
+  <p class="muted" style="margin-bottom:18px">What VoxRelay is using right now: its own process and any helpers it has started. Updated every second while this page is open.</p>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px">
+    <div>
+      <div style="font-weight:600;margin-bottom:3px">High Performance Mode</div>
+      <div class="muted">Reduces dashboard polling frequency to keep UI overhead minimal.</div>
+    </div>
+    <label class="switch">
+      <input id="perfToggle" type="checkbox" onchange="togglePerfMode()">
+      <span class="slider-toggle"></span>
+    </label>
+  </div>
+
+  <div class="pv-metrics">
+    <div class="pv-metric"><div class="val" id="pvMem">0 MB</div><div class="lbl">Memory</div></div>
+    <div class="pv-metric"><div class="val" id="pvRam">0 MB</div><div class="lbl">In RAM, with shared</div></div>
+    <div class="pv-metric"><div class="val"><span id="pvCpu">0%</span><span id="pvSpike" class="spike-badge hidden">HIGH CPU</span></div><div class="lbl">Processor</div></div>
+    <div class="pv-metric"><div class="val" id="pvThreads">0</div><div class="lbl">Threads</div></div>
+  </div>
+
+  <div class="pv-charts">
+    <div class="pv-chart-card">
+      <div class="pv-chart-hdr"><span>Memory, last minute</span><span id="pvMemMax">100 MB</span></div>
+      <canvas id="memChart" class="spark" width="420" height="96"></canvas>
+    </div>
+    <div class="pv-chart-card">
+      <div class="pv-chart-hdr"><span>Processor, last minute</span><span id="pvCpuMax">25%</span></div>
+      <canvas id="cpuChart" class="spark" width="420" height="96"></canvas>
+    </div>
+  </div>
+
+  <h3 style="font-size:1rem;margin-bottom:8px">Processes</h3>
+  <table class="pv-table">
+    <thead><tr><th>Name</th><th>PID</th><th>Processor</th><th>Memory</th><th>Threads</th></tr></thead>
+    <tbody id="pvProcRows"></tbody>
+  </table>
+
+  <h3 style="font-size:1rem;margin-bottom:8px">VoxRelay in detail</h3>
+  <div style="margin-bottom:16px">
+    <div class="pv-detail-row"><span>Reserved memory (commit)</span><span id="pvCommit">0 MB</span></div>
+    <div class="pv-detail-row"><span>Most in RAM since it started</span><span id="pvPeakRam">0 MB</span></div>
+    <div class="pv-detail-row"><span>Processor time used</span><span id="pvCpuTime">0.0 s</span></div>
+    <div class="pv-detail-row"><span>Peak CPU / Spikes (&ge;25%)</span><span id="pvPeakCpu">0.0% (0 spikes)</span></div>
+    <div class="pv-detail-row"><span>Handles</span><span id="pvHandles">0</span></div>
+    <div class="pv-detail-row"><span>Running for</span><span id="pvUptime">0 s</span></div>
+  </div>
+
+  <button class="secondary" onclick="trimMem()">Free unused memory</button>
+</div>
 
 <script>
+let activeTab = 'dash';
+let perfMode = false;
+function switchTab(t) {
+  activeTab = t;
+  document.getElementById('tabDash').classList.toggle('hidden', t !== 'dash');
+  document.getElementById('tabProc').classList.toggle('hidden', t !== 'proc');
+  document.getElementById('tabBtnDash').classList.toggle('active', t === 'dash');
+  document.getElementById('tabBtnProc').classList.toggle('active', t === 'proc');
+  if (t === 'proc') refreshProcess(); else refresh();
+}
+function togglePerfMode() {
+  perfMode = document.getElementById('perfToggle').checked;
+}
+function fmtBytes(b) {
+  if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' GB';
+  if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+  if (b >= 1024) return Math.round(b / 1024) + ' KB';
+  return b + ' B';
+}
+function fmtUptime(s) {
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h > 0) return h + ' h ' + m + ' min';
+  if (m > 0) return m + ' min ' + sec + ' s';
+  return sec + ' s';
+}
+function drawSpark(canvasId, values, maxVal, strokeColor, fillColor) {
+  const c = document.getElementById(canvasId);
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = '#1f2533';
+  ctx.beginPath(); ctx.moveTo(0, h - 1); ctx.lineTo(w, h - 1); ctx.stroke();
+  if (!values.length) return;
+  const step = w / 59;
+  const startX = w - (values.length - 1) * step;
+  ctx.beginPath();
+  values.forEach((v, i) => {
+    const x = startX + i * step;
+    const y = h - Math.min(1, v / maxVal) * (h - 6) - 2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.lineTo(w, h);
+  ctx.lineTo(startX, h);
+  ctx.closePath();
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+}
+async function trimMem() {
+  await fetch('/api/process/trim', { method: 'POST' });
+  refreshProcess();
+}
+async function refreshProcess() {
+  try {
+    const r = await fetch('/api/process');
+    const p = await r.json();
+    document.getElementById('pvMem').textContent = fmtBytes(p.private_bytes);
+    document.getElementById('pvRam').textContent = fmtBytes(p.working_set_bytes);
+    document.getElementById('pvCpu').textContent = p.cpu_percent.toFixed(1) + '%';
+    document.getElementById('pvSpike').classList.toggle('hidden', p.cpu_percent < 25.0);
+    document.getElementById('pvThreads').textContent = p.thread_count;
+    document.getElementById('pvCommit').textContent = fmtBytes(p.commit_bytes);
+    document.getElementById('pvPeakRam').textContent = fmtBytes(p.peak_working_set_bytes);
+    document.getElementById('pvCpuTime').textContent = p.total_cpu_seconds.toFixed(1) + ' s';
+    document.getElementById('pvPeakCpu').textContent = p.peak_cpu_percent.toFixed(1) + '% (' + p.cpu_spike_count + ' spikes)';
+    document.getElementById('pvHandles').textContent = p.handle_count;
+    document.getElementById('pvUptime').textContent = fmtUptime(p.uptime_seconds);
+
+    document.getElementById('pvProcRows').innerHTML = p.processes.map(pr =>
+      `<tr><td><b>${pr.name}</b></td><td>${pr.pid}</td><td>${pr.cpu_percent.toFixed(1)}%</td><td>${fmtBytes(pr.memory_bytes)}</td><td>${pr.threads}</td></tr>`
+    ).join('');
+
+    const memVals = p.history.map(x => x.mem);
+    const maxMem = Math.max(104857600, ...memVals.map(v => v * 1.25));
+    document.getElementById('pvMemMax').textContent = fmtBytes(maxMem);
+    drawSpark('memChart', memVals, maxMem, '#6366f1', 'rgba(99,102,241,0.18)');
+
+    const cpuVals = p.history.map(x => x.cpu);
+    const maxCpu = Math.max(25, ...cpuVals.map(v => Math.ceil(v / 10) * 10));
+    document.getElementById('pvCpuMax').textContent = maxCpu + '%';
+    const isHigh = p.cpu_percent >= 25.0;
+    drawSpark('cpuChart', cpuVals, maxCpu, isHigh ? '#ef4444' : '#22c55e', isHigh ? 'rgba(239,68,68,0.2)' : 'rgba(34,197,94,0.18)');
+  } catch (e) {}
+}
 async function apiPost(path, body = {}) {
   await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   refresh();
@@ -194,7 +374,16 @@ async function refresh() {
   } catch (e) {}
 }
 refresh();
-setInterval(refresh, 1500);
+setInterval(() => {
+  if (activeTab === 'proc') {
+    refreshProcess();
+  } else if (!perfMode) {
+    refresh();
+  }
+}, 1000);
+setInterval(() => {
+  if (activeTab === 'dash' && perfMode) refresh();
+}, 4000);
 </script>
 </body>
 </html>
@@ -291,6 +480,15 @@ std::string GuiServer::HandleApiRequest(const std::string& method,
     if (method == "GET" && (path == "/" || path == "/index.html")) {
         contentType = "text/html; charset=utf-8";
         return kDashboardHtml;
+    }
+
+    if (method == "GET" && path == "/api/process") {
+        return ProcessMonitor::Instance().SampleToJson().Dump(-1);
+    }
+
+    if (method == "POST" && path == "/api/process/trim") {
+        bool ok = ProcessMonitor::Instance().TrimMemory();
+        return ok ? R"({"ok":true})" : R"({"ok":false})";
     }
 
     if (method == "GET" && path == "/api/status") {
