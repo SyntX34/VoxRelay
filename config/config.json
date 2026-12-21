@@ -1,0 +1,481 @@
+{
+	"WolframAPIKey": "",
+	"WundergroundAPIKey": "",
+	"OpenWeatherAPIKey": "",
+	"StartupProxyCheck": true,
+
+	"Chat":
+	{
+		"Prefix": "{darkblue}[VoxRelay]: {default}",
+		"MaxLineLength": 244,
+		"MaxTotalLength": 976
+	},
+
+	"Hud":
+	{
+		"NowPlayingMode": "hint"
+	},
+
+	"Gui":
+	{
+		"Host": "127.0.0.1",
+		"Port": 27080,
+		"AutoOpenBrowser": true
+	},
+
+	"Network":
+	{
+		"ReconnectDelayMs": 1000,
+		"HttpTimeoutSec": 5,
+		"YtDlpTimeoutSec": 30,
+		"AudioBufferSize": 65536,
+		"UpdaterIntervalMs": 100
+	},
+
+	"Tools":
+	{
+		"FFmpegPath": "ffmpeg",
+		"CurlPath": "curl",
+		"YtDlpPath": "yt-dlp",
+		"ExtraFFmpegArgs": []
+	},
+
+	"Logging":
+	{
+		"level": "INFO",
+		"output": "default",
+		"file": "",
+		"format": "%Y-%m-%dT%H:%M:%S%z"
+	},
+
+	"TorchRCON":
+	{
+		"Host": "0.0.0.0",
+		"Port": 27004,
+		"Password": "supersecretpassword",
+		"WelcomeMessage": "Welcome to VoxRelay! - Authenticated!\n",
+		"MaxConnections": 16
+	},
+
+	"SMAPIServer":
+	{
+		"Host": "127.0.0.1",
+		"Port": 27014
+	},
+
+	"VoiceServer":
+	{
+		"Host": "127.0.0.1",
+		"Port": 27019,
+		"SampleRate": 22050,
+		"Channels": 1,
+		"Volume": 1.0,
+		"Proxy": "socks5://127.0.0.1:40000"
+	},
+
+	"GeoIP":
+	{
+		"Path": "/usr/share/GeoIP",
+		"CityFilename": "GeoLite2-City.mmdb",
+		"FallbackApi": "http://ip-api.com/json/"
+	},
+
+	"DECTalk":
+	{
+		"Path": "/opt/dectalk",
+		"SayFilename": "say"
+	},
+
+	"Sounds":
+	{
+		"Path": "sounds"
+	},
+
+	"AudioLimits":
+	{
+		"0":
+		{
+			"Uses": -1,
+			"TotalTime": 12.5,
+			"MaxLength": 5.0,
+			"DelayFactor": 10.0
+		},
+		"2":
+		{
+			"Uses": -1,
+			"TotalTime": 17.5,
+			"MaxLength": 5.0,
+			"DelayFactor": 5.0
+		}
+	},
+
+	"AntiSpam":
+	{
+		"ImmunityLevel": 4,
+		"MaxUsageSpan": 60,
+		"MaxUsageTime": 10,
+		"PunishDelay": 60,
+		"StopLevel": 3,
+		"StopVotesRequired": 3,
+		"ChatCooldown": 15,
+		"StopOnMapChange": true
+	},
+
+	"Advertiser":
+	{
+		"MaxSpan": 30,
+		"AdStop": 10
+	},
+
+	"SourcemodGroups":
+	[
+		{
+			"name": "Root",
+			"flags": [
+				"z",
+				"m"
+			],
+			"level": 6
+		},
+		{
+			"name": "Event Manager",
+			"flags": [
+				"r"
+			],
+			"level": 4
+		},
+		{
+			"name": "Server admin",
+			"flags": [
+				"d"
+			],
+			"level": 3
+		},
+		{
+			"name": "Donated admin",
+			"flags": [
+				"b"
+			],
+			"level": 2
+		},
+		{
+			"name": "VIP",
+			"flags": [
+				"o"
+			],
+			"level": 2
+		},
+		{
+			"name": "Player",
+			"flags": [],
+			"level": 0
+		}
+	],
+
+	"Command":
+	{
+		"Exec": {
+			"level": 100,
+			"triggers": [
+				{
+					"command": "!exec"
+				}
+			]
+		},
+		"DECTalk": {
+			"level": 100,
+			"triggers": [
+				{
+					"command": "!dec"
+				}
+			]
+		},
+		"AdminAccess": {
+			"level": 6,
+			"triggers": [
+				{
+					"command": "!access"
+				}
+			]
+		},
+		"Enable": {
+			"level": 3,
+			"triggers": [
+				{
+					"command": "!enable"
+				}
+			]
+		},
+		"Disable": {
+			"level": 3,
+			"triggers": [
+				{
+					"command": "!disable"
+				}
+			]
+		},
+		"Reload": {
+			"level": 3,
+			"triggers": [
+				{
+					"command": "!reload"
+				}
+			]
+		},
+		"Stop": {
+			"level": 3,
+			"triggers": [
+				{
+					"command": "!stop"
+				}
+			]
+		},
+		"StopAll": {
+			"level": 10,
+			"triggers": [
+				{
+					"command": "!stopall",
+					"starts_with": false
+				},
+				{
+					"command": "!forcestopall"
+				}
+			]
+		},
+		"Say":
+		{
+			"level": 2,
+			"triggers": [
+				{
+					"command": "!say",
+					"starts_with": true
+				}
+			],
+			"parameters": {
+				"default": {
+					"language": "en",
+					"tld": "com"
+				}
+			}
+		},
+		"TranslateSay": {
+			"level": 2,
+			"triggers": [
+				{
+					"command": "!tsay",
+					"starts_with": true
+				}
+			],
+			"parameters": {
+				"default": {
+					"language": "en",
+					"tld": "com"
+				}
+			}
+		},
+		"PlayMusic": {
+			"level": 2,
+			"triggers": [
+				{
+					"command": "!tplay"
+				}
+			]
+		},
+		"YouTubeSearch": {
+			"level": 2,
+			"triggers": [
+				{
+					"command": "!yt"
+				},
+				{
+					"command": "!yts"
+				}
+			],
+			"parameters": {
+				"cooldown": 5.0,
+				"proxy": "socks5://127.0.0.1:40000",
+				"cookies": "cookies.txt",
+				"keywords_banned": [
+					"earrape",
+					"rape",
+					"porn",
+					"algorithm",
+					"loud"
+				]
+			}
+		},
+		"Random": {
+			"level": 2,
+			"triggers": [
+				{
+					"command": "!random"
+				}
+			]
+		},
+		"VoiceTrigger": {
+			"level": 2
+		},
+		"VoiceTriggerReserved": {
+			"level": 2
+		},
+		"Who": {
+			"level": 2,
+			"triggers": [
+				{
+					"command": "!who"
+				},
+				{
+					"command": "!whois"
+				}
+			]
+		},
+		"WolframAlpha": {
+			"level": 2,
+			"triggers": [
+				{
+					"command": "!cc"
+				}
+			]
+		},
+		"Access": {
+			"level": 0,
+			"triggers": [
+				{
+					"command": "!access"
+				}
+			]
+		},
+		"Search": {
+			"level": 0,
+			"triggers": [
+				{
+					"command": "!search"
+				}
+			]
+		},
+		"UrbanDictionary": {
+			"level": 0,
+			"triggers": [
+				{
+					"command": "!define"
+				},
+				{
+					"command": "!ud"
+				}
+			]
+		},
+		"OpenWeather": {
+			"level": 0,
+			"triggers": [
+				{
+					"command": "!w"
+				},
+				{
+					"command": "!vv"
+				}
+			]
+		},
+		"WUnderground": {
+			"level": 0,
+			"triggers": [
+				{
+					"command": "!wunder"
+				}
+			]
+		},
+		"VoteDisable": {
+			"level": 0,
+			"triggers": [
+				{
+					"command": "!votedisable"
+				},
+				{
+					"command": "!disablevote"
+				}
+			],
+			"parameters": {
+				"vote_ratio": 5
+			}
+		},
+		"URLFilter": {
+			"level": 0
+		},
+		"Queue": {
+			"level": 2,
+			"triggers": [
+				{
+					"command": "!queue"
+				},
+				{
+					"command": "!q"
+				}
+			]
+		},
+		"Skip": {
+			"level": 3,
+			"triggers": [
+				{
+					"command": "!skip"
+				}
+			]
+		},
+		"ClearQueue": {
+			"level": 3,
+			"triggers": [
+				{
+					"command": "!clearqueue"
+				},
+				{
+					"command": "!cq"
+				}
+			]
+		},
+		"AudioFx": {
+			"level": 3,
+			"triggers": [
+				{
+					"command": "!volume"
+				},
+				{
+					"command": "!pitch"
+				},
+				{
+					"command": "!speed"
+				},
+				{
+					"command": "!bass"
+				},
+				{
+					"command": "!fxreset"
+				}
+			]
+		},
+		"History": {
+			"level": 2,
+			"triggers": [
+				{
+					"command": "!history"
+				},
+				{
+					"command": "!replay"
+				}
+			]
+		},
+		"ServerCmd": {
+			"level": 100,
+			"triggers": [
+				{
+					"command": "!sm"
+				}
+			]
+		},
+		"Players": {
+			"level": 0,
+			"triggers": [
+				{
+					"command": "!players"
+				}
+			]
+		}
+	}
+}

@@ -1,0 +1,216 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [ main, master, dev ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      custom_tag:
+        description: "Optional custom release tag override"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            arch: x64
+            generator: "Visual Studio 17 2022"
+            cmake_args: "-A x64"
+          - name: linux-x86_64
+            os: ubuntu-latest
+            arch: x86_64
+            generator: "Ninja"
+            cmake_args: ""
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Read version
+        id: ver
+        shell: bash
+        run: |
+          VER=$(tr -d ' \r\n' < version.txt)
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++
+
+      - name: Configure CMake
+        run: cmake -S . -B build -G "${{ matrix.generator }}" ${{ matrix.cmake_args }} -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build (Release)
+        run: cmake --build build --config Release
+
+      - name: Run Unit Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: "Package Windows (zip, exe)"
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $arch = "${{ matrix.arch }}"
+          $stage = "dist/stage-$arch"
+          $out = "dist/out-$arch"
+          New-Item -ItemType Directory -Force -Path $stage, $out | Out-Null
+
+          Copy-Item "build/Release/voxrelay.exe" -Destination $stage -Force
+          Copy-Item "build/Release/voxrelay-gui.exe" -Destination $stage -Force
+          Copy-Item -Recurse config -Destination "$stage/config" -Force
+          Copy-Item README.md, LICENSE, NOTICE, THIRD_PARTY.md -Destination $stage -Force
+
+          Compress-Archive -Path "$stage\*" -DestinationPath "$out\VoxRelay-$ver-windows-$arch.zip" -Force
+
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (Test-Path $iscc) {
+            & $iscc "/DMyAppVersion=$ver" "/DMyArch=$arch" "/DMySourceDir=..\..\$stage" "/DMyOutputDir=..\..\$out" "installer\windows\VoxRelay.iss"
+          }
+
+      - name: "Package Linux (tar.gz)"
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          mkdir -p "dist/stage-${ARCH}" "dist/out-${ARCH}"
+
+          cp "build/voxrelay" "build/voxrelay-gui" "dist/stage-${ARCH}/"
+          cp -r config "dist/stage-${ARCH}/config"
+          cp README.md LICENSE NOTICE THIRD_PARTY.md packaging/linux/voxrelay.service "dist/stage-${ARCH}/"
+          tar -czf "dist/out-${ARCH}/VoxRelay-${VER}-linux-${ARCH}.tar.gz" -C "dist/stage-${ARCH}" .
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: dist/out-*/*
+
+  release:
+    name: Create GitHub Release
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded_artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        shell: bash
+        run: |
+          mkdir -p release_assets
+          find downloaded_artifacts -type f -exec cp {} release_assets/ \;
+          cd release_assets
+          for f in *; do
+            [ -f "$f" ] && sha256sum "$f" > "${f}.sha256"
+          done
+          ls -la
+
+      - name: Determine Release Tag
+        id: version_step
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.custom_tag }}" ]; then
+            FINAL_TAG="${{ github.event.inputs.custom_tag }}"
+            IS_PRERELEASE="false"
+          else
+            BASE_VER=$(tr -d ' \r\n' < version.txt)
+            BASE_TAG="v${BASE_VER}"
+            git fetch --tags
+
+            if ! git rev-parse "$BASE_TAG" >/dev/null 2>&1; then
+              FINAL_TAG="$BASE_TAG"
+              IS_PRERELEASE="false"
+            else
+              COUNT=1
+              while git rev-parse "${BASE_TAG}-prerelease.${COUNT}" >/dev/null 2>&1; do
+                COUNT=$((COUNT + 1))
+              done
+              FINAL_TAG="${BASE_TAG}-prerelease.${COUNT}"
+              IS_PRERELEASE="true"
+            fi
+          fi
+
+          echo "tag=$FINAL_TAG" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+
+      - name: Generate Changelog
+        id: changelog
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          RANGE="${PREV_TAG:+${PREV_TAG}..}HEAD"
+          REPO="${{ github.repository }}"
+
+          mapfile -t COMMITS < <(git log "$RANGE" --format="%H")
+
+          {
+            echo "## Changes in this Release"
+            echo ""
+            for full in "${COMMITS[@]}"; do
+              [ -z "$full" ] && continue
+              short=$(git rev-parse --short "$full")
+              subject=$(git show -s --format="%s" "$full")
+              author_name=$(git show -s --format="%an" "$full")
+
+              login=$(gh api "repos/${REPO}/commits/${full}" --jq '.author.login // empty' </dev/null 2>/dev/null || true)
+              if [ -n "$login" ]; then
+                author_link="[@${login}](https://github.com/${login})"
+              else
+                author_link="${author_name}"
+              fi
+
+              echo "* ${subject} ([${short}](https://github.com/${REPO}/commit/${full})) by ${author_link}"
+
+              body=$(git show -s --format="%b" "$full")
+              if [ -n "$body" ]; then
+                while IFS= read -r line; do
+                  trimmed=$(echo "$line" | sed 's/^[[:space:]]*//')
+                  if [[ "$trimmed" == "- "* || "$trimmed" == "* "* ]]; then
+                    echo "    * ${trimmed:2}"
+                  fi
+                done <<< "$body"
+              fi
+            done
+
+            if [ -n "$PREV_TAG" ]; then
+              echo ""
+              echo "**Full Changelog**: https://github.com/${REPO}/compare/${PREV_TAG}...${{ steps.version_step.outputs.tag }}"
+            fi
+          } > release_notes.md
+          cat release_notes.md
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version_step.outputs.tag }}
+          name: VoxRelay ${{ steps.version_step.outputs.tag }}
+          body_path: release_notes.md
+          prerelease: ${{ steps.version_step.outputs.prerelease == 'true' }}
+          files: release_assets/*

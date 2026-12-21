@@ -1,0 +1,10 @@
+VoxRelay
+Repository: https://github.com/SyntX34/VoxRelay
+Copyright (C) 2026 SyntX34
+
+This software is a native C++20 rewrite of Torchlight (https://github.com/srcdslab/torchlight),
+originally authored by BotoX and contributors under the GNU Lesser General Public License v3.0 or later.
+
+Notice:
+VoxRelay was converted from Python to C++20 from a personal engineering standpoint for lower CPU usage,
+tighter memory control, faster startup, and broader runtime configurability.

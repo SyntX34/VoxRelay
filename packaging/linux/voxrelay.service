@@ -1,0 +1,13 @@
+[Unit]
+Description=VoxRelay - Native C++20 Source Engine Audio & Bot Daemon
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/voxrelay
+ExecStart=/opt/voxrelay/voxrelay --config-folder /opt/voxrelay/config
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
