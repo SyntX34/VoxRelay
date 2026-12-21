@@ -69,23 +69,29 @@ bool FFmpegAudioPlayer::PlayURI(const std::string& uri,
         ffmpegCmd.push_back("-i");
         ffmpegCmd.push_back(filePath);
     } else if (isYtDlpPipe) {
-        /* Stream directly from yt-dlp (-o -) through WARP proxy into FFmpeg stdin.
-           Omit --cookies here so android_vr/ios clients are not skipped by YouTube (avoids 403 on format 18). */
+        /* Exact MusicBot WARP pipe command: default yt-dlp client + node JS runtime + WARP proxy + cookies. */
         curlCmd = {
             ytDlpBin,
             "-q",
-            "-o", "-",
-            "-f", "bestaudio[ext=m4a]/bestaudio/best",
             "--no-playlist",
             "--no-warnings",
             "--no-check-certificate",
-            "--js-runtimes", "node",
-            "--extractor-args", "youtube:player_client=android_vr,ios,tv;player_skip=configs"
+            "--no-part",
+            "--buffer-size", "64K",
+            "-f", "bestaudio[abr>=320]/bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
+            "-o", "-"
         };
         if (!proxy_.empty()) {
             curlCmd.push_back("--proxy");
             curlCmd.push_back(proxy_);
         }
+        std::string cookies = app_.GetConfig().Get("Command").Get("YouTubeSearch").Get("parameters").Get("cookies").AsString();
+        if (!cookies.empty() && std::filesystem::exists(cookies) && std::filesystem::file_size(cookies) > 100) {
+            curlCmd.push_back("--cookies");
+            curlCmd.push_back(cookies);
+        }
+        curlCmd.push_back("--js-runtimes");
+        curlCmd.push_back("node");
         curlCmd.push_back(filePath);
 
         if (position.has_value() && *position > 0) {
