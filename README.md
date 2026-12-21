@@ -118,6 +118,64 @@ voxrelay-gui --config-folder config
 ```
 Launches as a native desktop app window (`http://127.0.0.1:27080/`). Pass `--no-browser` for headless servers or `--port <port>` to override.
 
+## Running 24/7 in the Background
+
+### Linux (`systemd` Service — Recommended)
+
+1. Copy the binary and config to `/opt/voxrelay` (or your game server folder):
+   ```bash
+   sudo mkdir -p /opt/voxrelay
+   sudo cp build/voxrelay /opt/voxrelay/
+   sudo cp -r config /opt/voxrelay/
+   ```
+2. Install and edit the included unit file (`packaging/linux/voxrelay.service`):
+   ```bash
+   sudo cp packaging/linux/voxrelay.service /etc/systemd/system/voxrelay.service
+   sudo nano /etc/systemd/system/voxrelay.service
+   ```
+   Update `WorkingDirectory`, `ExecStart`, and optionally add `User=ubuntu` to match your server user.
+3. Enable and start the service (auto-starts on reboot and auto-restarts on crash):
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now voxrelay
+   ```
+4. Verify status, live logs, and resource usage:
+   ```bash
+   sudo systemctl status voxrelay
+   journalctl -u voxrelay -f
+   ```
+   Restart or stop anytime:
+   ```bash
+   sudo systemctl restart voxrelay
+   sudo systemctl stop voxrelay
+   ```
+
+> **Tip (Interactive CLI `+` commands on Linux):** If you want to type `+pm`, `+fm`, `+log`, or `+reload` interactively while keeping it running 24/7, run it inside `tmux`:
+> ```bash
+> tmux new -s voxrelay "./voxrelay --config-folder config"
+> # Detach: Ctrl+B then D | Re-attach: tmux attach -t voxrelay
+> ```
+
+### Windows (24/7 Background)
+
+#### Option A — Task Scheduler (Auto-Start on Boot, No Console Window)
+1. Open **Task Scheduler** -> **Create Task...**
+2. **General**: Name it `VoxRelay`, select **Run whether user is logged on or not** (or **Run only when user is logged on** for GUI).
+3. **Triggers**: New -> **At startup**.
+4. **Actions**: New -> Start a program:
+   - Program/script: `C:\Path\To\voxrelay-gui.exe` (or `voxrelay.exe`)
+   - Add arguments: `--config-folder "C:\Path\To\config" --no-browser`
+   - Start in: `C:\Path\To\`
+5. **Settings**: Uncheck *Stop the task if it runs longer than 3 days*, and check *If the task fails, restart every 1 minute*.
+
+#### Option B — Verify Running Status (Windows PowerShell)
+```powershell
+Get-Process voxrelay*
+# If running voxrelay-gui (with --no-browser), verify live health & RAM/CPU:
+Invoke-RestMethod http://127.0.0.1:27080/api/status
+Invoke-RestMethod http://127.0.0.1:27080/api/process
+```
+
 ## Community & Legal
 
 - [Contributing Guidelines](CONTRIBUTING.md)
