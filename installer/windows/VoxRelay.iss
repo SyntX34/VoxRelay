@@ -2,7 +2,7 @@
 ; Developed by SyntX34 - Copyright (C) 2026 SyntX34
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.1.0"
 #endif
 #ifndef MyArch
   #define MyArch "x64"
