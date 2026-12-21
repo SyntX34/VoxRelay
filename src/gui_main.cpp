@@ -8,8 +8,11 @@
 #include <atomic>
 #include <csignal>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <string>
+#include <thread>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -24,14 +27,57 @@ void HandleSignal(int) {
     gStopRequested = true;
 }
 
-void OpenBrowserUrl(const std::string& url) {
 #ifdef _WIN32
-    ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+std::string FindChromiumAppHost() {
+    const std::vector<std::string> candidates = {
+        "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+        "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"
+    };
+    for (const auto& p : candidates) {
+        if (std::filesystem::exists(p)) return p;
+    }
+    return "";
+}
+
+bool LaunchDesktopWindowAndWait(const std::string& url) {
+    std::string browserExe = FindChromiumAppHost();
+    if (browserExe.empty()) {
+        ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return false;
+    }
+
+    auto profileDir = (std::filesystem::temp_directory_path() / "VoxRelayAppProfile").string();
+    std::string cmdLine = "\"" + browserExe + "\" --app=\"" + url +
+                          "\" --window-size=1180,820 --user-data-dir=\"" + profileDir +
+                          "\" --no-first-run --disable-extensions";
+
+    STARTUPINFOA si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::vector<char> buf(cmdLine.begin(), cmdLine.end());
+    buf.push_back('\0');
+
+    if (!CreateProcessA(nullptr, buf.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return false;
+    }
+
+    std::thread([pi]() {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        gStopRequested = true;
+    }).detach();
+    return true;
+}
 #else
+void LaunchDesktopWindowAndWait(const std::string& url) {
     std::string cmd = "xdg-open \"" + url + "\" >/dev/null 2>&1 &";
     std::system(cmd.c_str());
-#endif
 }
+#endif
 
 void PrintHelp() {
     std::cout
@@ -40,7 +86,7 @@ void PrintHelp() {
         << "Usage: voxrelay-gui [options]\n"
         << "  --config-folder <path>   Configuration folder path (default: config)\n"
         << "  --port <port>            Override GUI web port (default from config: 27080)\n"
-        << "  --no-browser             Do not automatically open the browser\n"
+        << "  --no-browser             Do not automatically open the desktop window\n"
         << "  --version                Print version and exit\n"
         << "  --help                   Show this help message and exit\n";
 }
@@ -79,13 +125,11 @@ int main(int argc, char** argv) {
     }
 
     if (!voxrelay::SocketRuntime::Init()) {
-        std::cerr << "Failed to initialize socket runtime.\n";
         return 1;
     }
 
     voxrelay::Config config(configFolder);
     if (!config.Load()) {
-        std::cerr << "Failed to load configuration from " << config.Filepath() << "\n";
         voxrelay::SocketRuntime::Cleanup();
         return 1;
     }
@@ -118,7 +162,7 @@ int main(int argc, char** argv) {
 
     voxrelay::GuiServer guiServer(guiHost, guiPort, handler);
     if (guiServer.Start() && autoOpen) {
-        OpenBrowserUrl(guiServer.Url());
+        LaunchDesktopWindowAndWait(guiServer.Url());
     }
 
     handler.Run(gStopRequested);
@@ -129,3 +173,9 @@ int main(int argc, char** argv) {
     voxrelay::SocketRuntime::Cleanup();
     return 0;
 }
+
+#ifdef _WIN32
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+    return main(__argc, __argv);
+}
+#endif

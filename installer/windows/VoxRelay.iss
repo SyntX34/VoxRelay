@@ -37,6 +37,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir={#MyOutputDir}
 OutputBaseFilename=VoxRelaySetup-{#MyAppVersion}-{#MyArch}
+SetupIconFile=..\..\resources\icons\voxrelay.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 LicenseFile=..\..\LICENSE
 Compression=lzma2
