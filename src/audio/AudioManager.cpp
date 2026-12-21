@@ -155,6 +155,8 @@ std::shared_ptr<AudioClip> AudioManager::CreateClip(const std::shared_ptr<Player
         if (title.empty()) title = uri;
     }
     RecordHistory(title, uri, player->name);
+    app_.GetActivityLogger().LogAudioPlay(
+        app_.CurrentMap(), player->name, player->uniqueId, player->userId, title, uri);
     AnnounceNowPlayingHud(title, player->name);
 
     const AudioClip* rawClip = clip.get();
@@ -301,6 +303,11 @@ std::optional<HistoryEntry> AudioManager::LastPlayed() const {
     std::lock_guard<std::mutex> lock(historyMutex_);
     if (history_.empty()) return std::nullopt;
     return history_.front();
+}
+
+void AudioManager::ClearHistory() {
+    std::lock_guard<std::mutex> lock(historyMutex_);
+    history_.clear();
 }
 
 void AudioManager::AnnounceNowPlayingHud(const std::string& title, const std::string& playerName) {

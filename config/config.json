@@ -219,6 +219,9 @@
 			"triggers": [
 				{
 					"command": "!reload"
+				},
+				{
+					"command": "!vox_reload"
 				}
 			]
 		},
@@ -513,6 +516,20 @@
 				},
 				{
 					"command": "!banhistory"
+				}
+			]
+		},
+		"VoxAdmin": {
+			"level": 6,
+			"triggers": [
+				{
+					"command": "!vox_addadmin"
+				},
+				{
+					"command": "!vox_removeadmin"
+				},
+				{
+					"command": "!vox_admins"
 				}
 			]
 		}

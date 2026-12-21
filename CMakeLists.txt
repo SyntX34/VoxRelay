@@ -14,6 +14,7 @@ option(VOXRELAY_BUILD_TESTS "Build unit tests" ON)
 set(VOXRELAY_CORE_SOURCES
     src/core/Json.cpp
     src/core/Logger.cpp
+    src/core/ActivityLogger.cpp
     src/core/Utils.cpp
     src/core/Config.cpp
     src/core/Process.cpp

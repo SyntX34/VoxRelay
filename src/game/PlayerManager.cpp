@@ -160,6 +160,7 @@ void PlayerManager::OnPlayerDisconnect(int userId, const std::string& reason,
 
 void PlayerManager::OnServerSpawn(const std::string& mapName) {
     Logger::Instance().Info("PlayerManager", "ServerSpawn(mapname=" + mapName + ")");
+    app_.SetCurrentMap(mapName);
     accessManager_.Load();
 
     bool stopOnMapChange = app_.GetConfig().Get("AntiSpam").Get("StopOnMapChange").AsBool(true);

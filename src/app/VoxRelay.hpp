@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/ActivityLogger.hpp"
 #include "core/Config.hpp"
 #include "net/AsyncClient.hpp"
 #include "net/SourceModAPI.hpp"
@@ -34,6 +35,10 @@ public:
     SourceModAPI& GetSourceModAPI() { return sourcemodApi_; }
     GameEvents& GetGameEvents() { return gameEvents_; }
     Forwards& GetForwards() { return forwards_; }
+    ActivityLogger& GetActivityLogger() { return activityLogger_; }
+
+    std::string CurrentMap() const;
+    void SetCurrentMap(const std::string& mapName);
 
     std::string LastUrl() const;
     void SetLastUrl(const std::string& url);
@@ -49,8 +54,10 @@ private:
     SourceModAPI sourcemodApi_;
     GameEvents gameEvents_;
     Forwards forwards_;
+    ActivityLogger activityLogger_;
 
     mutable std::mutex stateMutex_;
+    std::string currentMap_;
     std::string lastUrl_;
     std::set<std::string> disableVotes_;
     int disabledLevel_ = 0;

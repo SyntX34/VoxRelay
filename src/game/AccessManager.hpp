@@ -19,6 +19,7 @@ public:
 
     std::optional<SourcemodAdmin> GetAdmin(const std::string& uniqueId) const;
     void SetAdmin(const std::string& uniqueId, const SourcemodAdmin& admin);
+    std::optional<SourcemodAdmin> RemoveAdmin(const std::string& query);
     std::vector<SourcemodAdmin> Admins() const;
 
 private:

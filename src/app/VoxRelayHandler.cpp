@@ -94,12 +94,18 @@ void VoxRelayHandler::Run(const std::atomic<bool>& stopFlag) {
 }
 
 void VoxRelayHandler::OnReload() {
-    Logger::Instance().Info("VoxRelayHandler", "Full configuration reload triggered");
+    Logger::Instance().Info("VoxRelayHandler", "Full configuration & cache reload triggered");
     config_.Load();
     accessManager_->Load();
     banManager_->Load();
     triggerManager_->Load();
     sourcemodConfig_->Load();
+    if (audioManager_) {
+        audioManager_->ClearQueue();
+        audioManager_->ClearHistory();
+        audioManager_->SetFx(AudioFxSettings{});
+    }
+    app_->SetLastUrl("");
     for (auto& player : playerManager_->AllPlayers()) {
         auto adminOverride = accessManager_->GetAdmin(player->uniqueId);
         if (adminOverride.has_value()) {
@@ -107,7 +113,7 @@ void VoxRelayHandler::OnReload() {
         }
     }
     commandHandler_->Reload();
-    Logger::Instance().Info("VoxRelayHandler", "Configuration reload completed");
+    Logger::Instance().Info("VoxRelayHandler", "Configuration & cache reload completed");
 }
 
 void VoxRelayHandler::StopAllAudio() {

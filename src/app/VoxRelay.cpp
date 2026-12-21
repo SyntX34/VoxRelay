@@ -12,7 +12,8 @@ VoxRelay::VoxRelay(Config& config, AsyncClient& asyncClient)
       asyncClient_(asyncClient),
       sourcemodApi_(asyncClient),
       gameEvents_(asyncClient),
-      forwards_(asyncClient) {}
+      forwards_(asyncClient),
+      activityLogger_(config.Folder()) {}
 
 void VoxRelay::Reload() {
     config_.Load();
@@ -97,6 +98,16 @@ void VoxRelay::SayPrivate(const std::shared_ptr<Player>& player, const std::stri
             sourcemodApi_.CPrintToChat(clientIdx, line);
         }).detach();
     }
+}
+
+std::string VoxRelay::CurrentMap() const {
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    return currentMap_;
+}
+
+void VoxRelay::SetCurrentMap(const std::string& mapName) {
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    currentMap_ = mapName;
 }
 
 std::string VoxRelay::LastUrl() const {

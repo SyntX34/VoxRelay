@@ -67,6 +67,7 @@ public:
     /* Playback history */
     std::vector<HistoryEntry> RecentHistory(size_t maxCount = 20) const;
     std::optional<HistoryEntry> LastPlayed() const;
+    void ClearHistory();
 
 private:
     std::vector<std::shared_ptr<AudioClip>> SnapshotClips() const;

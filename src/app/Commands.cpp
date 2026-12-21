@@ -935,6 +935,8 @@ public:
             return 1;
         }
         size_t count = audioManager_.StopAll();
+        app_.GetActivityLogger().LogAdminAction(app_.CurrentMap(), player->name, player->uniqueId,
+                                                "stopall", "Stopped " + std::to_string(count) + " clips");
         app_.SayChat("{cyan}[VoxRelay]{default} All audio (" + std::to_string(count) +
                      " clips) stopped by " + player->name + ".");
         return 0;
@@ -1106,7 +1108,9 @@ public:
             return 1;
         }
         app_.Reload();
-        app_.SayPrivate(player, "VoxRelay configuration has been reloaded (config, triggers, access list).");
+        app_.GetActivityLogger().LogAdminAction(app_.CurrentMap(), player->name, player->uniqueId,
+                                                "reload", "Full config and cache reload");
+        app_.SayPrivate(player, "VoxRelay configuration and cache have been reloaded (config, triggers, admins, bans, queue, history).");
         return 0;
     }
 };
@@ -1352,6 +1356,8 @@ public:
                 return 1;
             }
             if (banManager_.RemoveBan(args, admin->name)) {
+                app_.GetActivityLogger().LogAdminAction(app_.CurrentMap(), admin->name, admin->uniqueId,
+                                                        "unban", "Unbanned " + args);
                 app_.SayChat("{lime}[Unban]{default} Unblocked '" + args + "' from VoxRelay (by " + admin->name + ").");
             } else {
                 app_.SayPrivate(admin, "No matching ban found for: " + args);
@@ -1425,6 +1431,8 @@ public:
 
         banManager_.AddBan(entry);
         std::string durStr = minutes > 0 ? (std::to_string(minutes) + " min") : "Permanent";
+        app_.GetActivityLogger().LogAdminAction(app_.CurrentMap(), admin->name, admin->uniqueId,
+                                                "ban", entry.name + " (" + entry.uniqueId + ") " + durStr + " - " + entry.reason);
         app_.SayChat("{orange}[Ban]{default} Blocked " + entry.name + " from VoxRelay (" + durStr + " | " + entry.reason + ").");
         return 0;
     }
@@ -1510,6 +1518,129 @@ public:
                         std::to_string(activeBan->id) + ") | " + durStr +
                         " | By: " + activeBan->bannedBy + " | Reason: " + activeBan->reason +
                         " (Total bans: " + std::to_string(hist.size()) + ")");
+        return 0;
+    }
+};
+
+class VoxAdminCommand : public BaseCommand {
+public:
+    using BaseCommand::BaseCommand;
+    std::string Name() const override { return "VoxAdmin"; }
+
+    int Execute(const std::string& cmd, const std::string& args, const std::shared_ptr<Player>& admin) override {
+        std::string cmdLow = Utils::ToLower(cmd);
+
+        if (cmdLow == "!vox_admins") {
+            auto admins = accessManager_.Admins();
+            if (admins.empty()) {
+                app_.SayPrivate(admin, "No admins configured in admins.json.");
+                return 0;
+            }
+            std::ostringstream oss;
+            oss << "Admins (" << admins.size() << "): ";
+            for (size_t i = 0; i < admins.size() && i < 12; ++i) {
+                if (i > 0) oss << " | ";
+                bool online = (playerManager_.FindUniqueId(admins[i].uniqueId) != nullptr);
+                oss << admins[i].name << " [" << admins[i].uniqueId << "] lvl " << admins[i].level
+                    << (online ? " (ON)" : " (OFF)");
+            }
+            if (admins.size() > 12) oss << "...";
+            app_.SayPrivate(admin, oss.str());
+            return 0;
+        }
+
+        if (cmdLow == "!vox_removeadmin") {
+            if (args.empty()) {
+                app_.SayPrivate(admin, "Usage: !vox_removeadmin <steamid|name|#userid>");
+                return 1;
+            }
+            std::string lookup = args;
+            if (args[0] == '#') {
+                try {
+                    auto p = playerManager_.FindUserId(std::stoi(args.substr(1)));
+                    if (p) lookup = p->uniqueId;
+                } catch (...) {}
+            }
+            auto removed = accessManager_.RemoveAdmin(lookup);
+            if (!removed.has_value()) {
+                app_.SayPrivate(admin, "Admin not found: " + args);
+                return 1;
+            }
+            accessManager_.Save();
+            if (auto online = playerManager_.FindUniqueId(removed->uniqueId)) {
+                online->admin.level = 0;
+                online->admin.name = online->name;
+            }
+            app_.GetActivityLogger().LogAdminAction(app_.CurrentMap(), admin->name, admin->uniqueId,
+                                                    "remove_admin", removed->name + " (" + removed->uniqueId + ")");
+            app_.SayChat("{orange}[Admin]{default} Removed admin " + removed->name +
+                         " (" + removed->uniqueId + ") and saved admins.json.");
+            return 0;
+        }
+
+        /* !vox_addadmin <name> <steamid> <level> OR !vox_addadmin <#userid> <level> */
+        std::istringstream iss(args);
+        std::vector<std::string> tokens;
+        std::string tok;
+        while (iss >> tok) tokens.push_back(tok);
+
+        std::string targetName;
+        std::string targetSteamId;
+        int newLevel = 0;
+
+        if (tokens.size() == 2 && !tokens[0].empty() && tokens[0][0] == '#') {
+            try {
+                auto p = playerManager_.FindUserId(std::stoi(tokens[0].substr(1)));
+                if (!p) {
+                    app_.SayPrivate(admin, "Player not found: " + tokens[0]);
+                    return 1;
+                }
+                targetName = p->name;
+                targetSteamId = p->uniqueId;
+                newLevel = std::stoi(tokens[1]);
+            } catch (...) {
+                app_.SayPrivate(admin, "Usage: !vox_addadmin <#userid> <level> OR !vox_addadmin <name> <steamid> <level>");
+                return 1;
+            }
+        } else if (tokens.size() >= 3) {
+            try {
+                newLevel = std::stoi(tokens.back());
+                targetSteamId = tokens[tokens.size() - 2];
+                for (size_t i = 0; i + 2 < tokens.size(); ++i) {
+                    if (i > 0) targetName += " ";
+                    targetName += tokens[i];
+                }
+            } catch (...) {
+                app_.SayPrivate(admin, "Usage: !vox_addadmin <name> <steamid> <level>");
+                return 1;
+            }
+        } else {
+            app_.SayPrivate(admin, "Usage: !vox_addadmin <name> <steamid> <level> OR !vox_addadmin <#userid> <level>");
+            return 1;
+        }
+
+        if (admin->index != 0 && newLevel >= admin->admin.level) {
+            app_.SayPrivate(admin, "Cannot assign level " + std::to_string(newLevel) +
+                            " >= your level (" + std::to_string(admin->admin.level) + ").");
+            return 1;
+        }
+
+        SourcemodAdmin entry;
+        entry.name = targetName;
+        entry.uniqueId = targetSteamId;
+        entry.level = newLevel;
+        accessManager_.SetAdmin(targetSteamId, entry);
+        accessManager_.Save();
+
+        if (auto online = playerManager_.FindUniqueId(targetSteamId)) {
+            online->admin.name = targetName;
+            online->admin.level = newLevel;
+        }
+
+        app_.GetActivityLogger().LogAdminAction(app_.CurrentMap(), admin->name, admin->uniqueId,
+                                                "add_admin", targetName + " (" + targetSteamId + ") level " + std::to_string(newLevel));
+        app_.SayChat("{lime}[Admin]{default} Added/Updated admin " + targetName +
+                     " (" + targetSteamId + ") at level " + std::to_string(newLevel) + " and saved admins.json.");
         return 0;
     }
 };
@@ -1619,6 +1750,7 @@ std::vector<std::unique_ptr<BaseCommand>> CreateAllCommands(VoxRelay& app,
     cmds.push_back(std::make_unique<VoxBanCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
     cmds.push_back(std::make_unique<VoxHelpCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
     cmds.push_back(std::make_unique<BanStatusCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<VoxAdminCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
     return cmds;
 }
 

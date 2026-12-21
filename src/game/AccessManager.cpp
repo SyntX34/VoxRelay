@@ -1,5 +1,6 @@
 #include "game/AccessManager.hpp"
 #include "core/Logger.hpp"
+#include "core/Utils.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -106,6 +107,32 @@ void AccessManager::SetAdmin(const std::string& uniqueId, const SourcemodAdmin& 
         }
     }
     admins_.push_back(admin);
+}
+
+std::optional<SourcemodAdmin> AccessManager::RemoveAdmin(const std::string& query) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::string qLow = Utils::ToLower(query);
+    std::optional<SourcemodAdmin> removed;
+
+    for (auto it = admins_.begin(); it != admins_.end(); ++it) {
+        if (it->uniqueId == query ||
+            Utils::ToLower(it->uniqueId) == qLow ||
+            Utils::ToLower(it->name) == qLow) {
+            removed = *it;
+            admins_.erase(it);
+            break;
+        }
+    }
+
+    if (removed.has_value() && accessJson_.IsObject() && accessJson_.Get("admins").IsArray()) {
+        auto& arr = accessJson_["admins"].AsArray();
+        arr.erase(
+            std::remove_if(arr.begin(), arr.end(), [&](const Json& item) {
+                return item.Get("unique_id").AsString() == removed->uniqueId;
+            }),
+            arr.end());
+    }
+    return removed;
 }
 
 std::vector<SourcemodAdmin> AccessManager::Admins() const {
