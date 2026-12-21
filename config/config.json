@@ -501,6 +501,20 @@
 					"command": "!vhelp"
 				}
 			]
+		},
+		"BanStatus": {
+			"level": 0,
+			"triggers": [
+				{
+					"command": "!banstatus"
+				},
+				{
+					"command": "!myban"
+				},
+				{
+					"command": "!banhistory"
+				}
+			]
 		}
 	}
 }

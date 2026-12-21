@@ -1351,7 +1351,7 @@ public:
                 app_.SayPrivate(admin, "Usage: !voxunban <steamid|name>");
                 return 1;
             }
-            if (banManager_.RemoveBan(args)) {
+            if (banManager_.RemoveBan(args, admin->name)) {
                 app_.SayChat("{lime}[Unban]{default} Unblocked '" + args + "' from VoxRelay (by " + admin->name + ").");
             } else {
                 app_.SayPrivate(admin, "No matching ban found for: " + args);
@@ -1436,10 +1436,80 @@ public:
     std::string Name() const override { return "VoxHelp"; }
 
     int Execute(const std::string&, const std::string&, const std::shared_ptr<Player>& player) override {
-        app_.SayPrivate(player, "{cyan}Public:{default} !search, !players, !votedisable, !w, !ud, !access | {lime}Audio:{default} !yt/!yts, !tplay, !queue, !say, !tsay, !random, !history, !replay");
+        app_.SayPrivate(player, "{cyan}Public:{default} !search, !players, !votedisable, !w, !ud, !access, !banstatus, !banhistory | {lime}Audio:{default} !yt/!yts, !tplay, !queue, !say, !tsay, !random, !history, !replay");
         if (player->admin.level >= 3) {
             app_.SayPrivate(player, "{orange}Admin:{default} !stop, !stopall, !skip, !clearqueue, !volume/!pitch/!speed/!bass/!fxreset, !voxban, !voxunban, !voxbans, !enable, !disable, !reload");
         }
+        return 0;
+    }
+};
+
+class BanStatusCommand : public BaseCommand {
+public:
+    using BaseCommand::BaseCommand;
+    std::string Name() const override { return "BanStatus"; }
+
+    int Execute(const std::string& cmd, const std::string& args, const std::shared_ptr<Player>& player) override {
+        std::string cmdLow = Utils::ToLower(cmd);
+        std::string targetId = player->uniqueId;
+        std::string targetName = player->name;
+
+        if (!args.empty()) {
+            std::shared_ptr<Player> found;
+            if (args[0] == '#') {
+                try { found = playerManager_.FindUserId(std::stoi(args.substr(1))); } catch (...) {}
+            } else {
+                std::string qLow = Utils::ToLower(args);
+                for (const auto& p : playerManager_.AllPlayers()) {
+                    if (Utils::ToLower(p->name).find(qLow) != std::string::npos || p->uniqueId == args) {
+                        found = p;
+                        break;
+                    }
+                }
+            }
+            if (found) {
+                targetId = found->uniqueId;
+                targetName = found->name;
+            } else {
+                targetId = args;
+                targetName = args;
+            }
+        }
+
+        if (cmdLow == "!banhistory") {
+            auto hist = banManager_.GetHistory(targetId, 5);
+            if (hist.empty()) {
+                app_.SayPrivate(player, "No ban history found for " + targetName + ".");
+                return 0;
+            }
+            std::ostringstream oss;
+            oss << "Ban history for " << targetName << " (" << hist.size() << "): ";
+            for (size_t i = 0; i < hist.size(); ++i) {
+                if (i > 0) oss << " | ";
+                oss << "#" << hist[i].id << " [" << (hist[i].active ? "ACTIVE" : "EXPIRED/UNBANNED")
+                    << "] " << hist[i].reason << " (by " << hist[i].bannedBy << ")";
+            }
+            app_.SayPrivate(player, oss.str());
+            return 0;
+        }
+
+        auto activeBan = banManager_.CheckBan(targetId);
+        auto hist = banManager_.GetHistory(targetId, 50);
+        if (!activeBan.has_value()) {
+            app_.SayPrivate(player, "{lime}[BanStatus]{default} " + targetName +
+                            " is NOT banned. (Total past bans: " + std::to_string(hist.size()) + ")");
+            return 0;
+        }
+
+        std::string durStr = "Permanent";
+        if (activeBan->expiresAtEpoch > 0) {
+            int64_t rem = activeBan->expiresAtEpoch - static_cast<int64_t>(std::time(nullptr));
+            durStr = std::to_string(std::max<int64_t>(1, (rem + 59) / 60)) + " min left";
+        }
+        app_.SayPrivate(player, "{orange}[BanStatus]{default} " + targetName + " IS BANNED (#" +
+                        std::to_string(activeBan->id) + ") | " + durStr +
+                        " | By: " + activeBan->bannedBy + " | Reason: " + activeBan->reason +
+                        " (Total bans: " + std::to_string(hist.size()) + ")");
         return 0;
     }
 };
@@ -1548,6 +1618,7 @@ std::vector<std::unique_ptr<BaseCommand>> CreateAllCommands(VoxRelay& app,
     cmds.push_back(std::make_unique<PlayersCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
     cmds.push_back(std::make_unique<VoxBanCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
     cmds.push_back(std::make_unique<VoxHelpCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<BanStatusCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
     return cmds;
 }
 

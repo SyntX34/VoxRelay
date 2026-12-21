@@ -1,38 +1,73 @@
 # VoxRelay
 
-A native **C++20** audio streaming and chat-command daemon for Source Engine dedicated servers (`srcds`).
+A native **C++20** audio streaming, soundboard, and chat-command daemon for Source Engine dedicated servers (`srcds`).
 
-> **Notice:** VoxRelay is a complete C++20 conversion of the original Python [Torchlight](https://github.com/srcdslab/torchlight) project by BotoX & srcdslab. It was rewritten from a personal POV over Python to achieve significantly lower CPU usage, deterministic memory control, faster startup, zero Python runtime overhead, and more configurable runtime options.
+> **Notice:** VoxRelay is a complete C++20 rewrite of the original Python [Torchlight](https://github.com/srcdslab/torchlight) project by BotoX & srcdslab. It was converted from a personal engineering POV over Python to achieve dramatically lower CPU usage, ~1.5 MB private RAM footprint, instant startup, zero Python runtime overhead, a native desktop GUI + Process Viewer, and modern Source Engine features.
 
 **Author:** [SyntX34](https://github.com/SyntX34)  
 **Repository:** [https://github.com/SyntX34/VoxRelay](https://github.com/SyntX34/VoxRelay)  
 **Original Project:** [srcdslab/torchlight](https://github.com/srcdslab/torchlight)
 
-## Features (100% Parity + GUI & New Source Engine Features)
+## Torchlight vs VoxRelay
 
-- **CLI & Graphical Control Panel**: Run headless with `voxrelay` (CLI) or launch `voxrelay-gui` for a live browser-based control panel (soundboard triggers, quick YouTube/URL/TTS play, queue viewer, live audio FX sliders, connected players, playback history, and real-time logs).
-- **Audio Streaming (`FFmpeg` + `curl`)**: Stream local audio triggers, direct HTTP/HTTPS URLs, and YouTube audio directly to `sm-ext-Voice` with SOCKS5 proxy support and real-time position tracking.
-- **New Source Engine Capabilities (Beyond Torchlight)**:
-  - **Audio Queue**: `!queue` / `!q`, `!skip`, `!clearqueue` / `!cq` for sequential playback.
-  - **Live Audio FX Filters**: `!volume <0.1-2.0>`, `!pitch <0.5-2.0>`, `!speed <0.5-2.0>`, `!bass <0-25>`, `!fxreset` via FFmpeg audio filter chains.
-  - **Source Engine HUD Now-Playing**: Optional `PrintCenterTextAll` / `PrintHintTextToAll` announcements (`Hud.NowPlayingMode`: `"off"`, `"center"`, `"hint"`).
-  - **Playback History & Replay**: `!history` and `!replay` to re-play the last track.
-  - **SourceMod Server Bridge**: `!players` (live player list) and admin-only `!sm <server_command>` via `SMJSONAPI`.
-- **Full Command Suite**:
-  - Playback & Media: `!tplay`, `!yt`, `!yts`, `!random`, `!search`, voice triggers (`triggers.json`), `!stop`, `!stopall` / `!forcestopall`
-  - Text-to-Speech & Translation: `!say` / `!say<lang>`, `!tsay<lang>`, `!dec` (DECTalk)
-  - Info & Utilities: `!access`, `!who`, `!whois`, `!cc` (WolframAlpha), `!define` / `!ud` (UrbanDictionary), `!w` / `!vv` (OpenWeather), `!wunder` (WUnderground), automatic URL metadata filter (`URLFilter`)
-  - Moderation & Control: `!enable`, `!disable`, `!votedisable` / `!disablevote`, `!reload`, `!exec`
-- **SourceMod Integration**: Full `SMJSONAPI` TCP client with auto-reconnect, event/forward subscriptions, late-load replay, and `SourceRCON` server.
-- **Anti-Spam & Advertiser**: Per-level audio limits (`Uses`, `TotalTime`, `MaxLength`, `DelayFactor`), sliding-window anti-spam cooldowns, vote-to-stop, and configurable hint advertiser.
-- **Extended Configurability**: Configurable chat prefix/line lengths, network timeouts, audio buffer size, updater interval, external tool paths (`ffmpeg`, `curl`, `yt-dlp`), extra FFmpeg args, vote ratios, RCON welcome message, and optional file logging.
+| Feature | Torchlight (Python) | VoxRelay (C++20) |
+| :--- | :---: | :---: |
+| Core Language & Footprint | Python 3.10+ (~60–120 MB RAM, high CPU) | Native C++20 (~1.5 MB private RAM, ~0% idle CPU) |
+| External C++ Dependencies | Many pip packages (`aiohttp`, `Pillow`, `lxml`, `gTTS`, etc.) | Zero external C++ libraries (self-contained binary) |
+| Desktop GUI (`voxrelay-gui`) | None | Native frameless desktop app + live dashboard |
+| Built-in Process Viewer | None | Live CPU/RAM sparklines, spike detection, threads, handles, memory trim |
+| Interactive CLI Console (`+` commands) | None | `+pm`, `+fm`, `+log`, `+reload`, `+stopall`, `+bans`, `+quit`, `+help` |
+| YouTube WARP Proxy Streaming | `yt-dlp -g` + `curl` (prone to 403 / stream errors) | Direct `yt-dlp -o -` piped to FFmpeg stdin (`android_vr`/`tv`/`ios`/`web`) |
+| Audio Queue (`!queue`, `!skip`, `!clearqueue`) | None | Built-in sequential queue with auto-advance |
+| Live Audio FX (`!volume`, `!pitch`, `!speed`, `!bass`, `!fxreset`) | Static volume only | Real-time FFmpeg DSP filter chains |
+| Source Engine HUD Now-Playing | Chat only | Optional `PrintCenterTextAll` / `PrintHintTextToAll` HUD |
+| Playback History & Replay (`!history`, `!replay`) | None | Rolling 50-track history with one-command replay |
+| Persistent User Ban Database (`voxrelay.db`) | None | Atomic DB with timed/permanent bans, 256-char reason, full history |
+| Ban Status & History (`!banstatus`, `!myban`, `!banhistory`) | None | Check own or another user's ban status and history |
+| Dynamic Public/Admin Help (`!voxhelp` / `!vhelp`) | None | Role-aware command listing |
+| SourceMod Server Bridge (`!players`, `!sm`) | None | Live player list & admin `ServerCommand` bridge |
+| All Classic Torchlight Commands | Yes | 100% Parity (`!tplay`, `!yt`/`!yts`, `!say`, `!tsay`, `!dec`, `!w`, `!ud`, `!cc`, `!who`, `!access`, `!stop`, `!stopall`, triggers, anti-spam, advertiser, RCON) |
+
+## In-Game Commands
+
+### Public & Audio
+- `!voxhelp` / `!vhelp` — Show available public (and admin) commands
+- `!yt` / `!yts <query|url>` — Search and stream YouTube directly through WARP proxy
+- `!tplay <url>` — Play direct audio URL or YouTube link
+- `!queue` / `!q [url]` — View queue or add a track
+- `!history` / `!replay` — View recent tracks or replay the last track
+- `!say<lang> <text>` / `!tsay<lang> <text>` — Google TTS & Translate+TTS
+- `!dec <text>` — DECTalk speech synthesis
+- `!random`, `!search <term>`, and all triggers in `triggers.json`
+- `!banstatus [user]` / `!myban` / `!banhistory [user]` — Check ban status and history (works even while banned)
+- `!players`, `!access`, `!who`, `!whois`, `!w`, `!wunder`, `!ud`/`!define`, `!cc`, `!votedisable`
+
+### Admin & Moderation
+- `!voxban <player|#userid|steamid> [minutes=0] [reason (max 256 chars)]` — Block a user from VoxRelay
+- `!voxunban <steamid|name>` — Remove an active ban (preserved in history)
+- `!voxbans` — List all active bans
+- `!stop [player]`, `!stopall` / `!forcestopall`, `!skip`, `!clearqueue` / `!cq`
+- `!volume`, `!pitch`, `!speed`, `!bass`, `!fxreset` — Live FFmpeg audio FX controls
+- `!enable`, `!disable`, `!reload`, `!sm <cmd>`, `!exec`
+
+## Interactive CLI Commands
+
+While running `voxrelay` in a terminal, type any of these directly:
+- `+pm` — Print live Performance Monitor (CPU %, peak, spikes, RAM, threads, handles, uptime)
+- `+fm` — Free unused working-set memory
+- `+log [N]` — Print last `N` log entries (default 20)
+- `+reload` — Reload config, triggers, admins, and ban database
+- `+stopall` — Stop all active audio and clear queue
+- `+bans` — List active bans
+- `+quit` / `+exit` — Clean shutdown (`CTRL+C` also shuts down cleanly)
+- `!<command>` — Run any in-game command as `CONSOLE`
 
 ## Requirements
 
 ### Runtime
 - [FFmpeg](https://ffmpeg.org/)
 - `curl` (preinstalled on Windows 10/11 and most Linux distributions)
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) (for `!yt` / `!yts` / YouTube `!tplay`)
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) + Node.js (for `!yt` / `!yts` / YouTube `!tplay`)
 - [DECTalk](https://github.com/dectalk/dectalk) (optional, for `!dec`)
 
 ### Game Server
@@ -58,17 +93,11 @@ ctest --test-dir build --output-on-failure
 voxrelay --config-folder config
 ```
 
-### GUI
+### Desktop GUI
 ```bash
 voxrelay-gui --config-folder config
 ```
-Opens the control panel automatically at `http://127.0.0.1:27080/` (pass `--no-browser` for headless servers or `--port <port>` to override).
-
-Options:
-- `--config-folder <path>`: Path to `config.json`, `admins.json`, `flags.json`, `triggers.json` (default: `config`)
-- `--no-proxy-check`: Skip startup network & proxy diagnostics
-- `--version`: Print version and exit
-- `--help`: Show CLI help
+Launches as a native desktop app window (`http://127.0.0.1:27080/`). Pass `--no-browser` for headless servers or `--port <port>` to override.
 
 ## Community & Legal
 

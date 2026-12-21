@@ -261,8 +261,10 @@ void TcpSocket::SetLingerAbort() {
 void TcpSocket::Close() {
     if (!IsValid()) return;
 #ifdef _WIN32
+    shutdown(static_cast<SOCKET>(fd_), SD_BOTH);
     closesocket(static_cast<SOCKET>(fd_));
 #else
+    shutdown(static_cast<int>(fd_), SHUT_RDWR);
     close(static_cast<int>(fd_));
 #endif
     fd_ = kInvalidSocket;

@@ -65,7 +65,9 @@ void CommandHandler::HandleCommand(const std::string& rawLine, const std::shared
     }
 
     int level = player->admin.level;
-    if (player->index != 0) {
+    std::string cmdLower = Utils::ToLower(cmdToken);
+    bool isBanCheckCmd = (cmdLower == "!banstatus" || cmdLower == "!myban" || cmdLower == "!banhistory");
+    if (player->index != 0 && !isBanCheckCmd) {
         auto ban = banManager_.CheckBan(player->uniqueId);
         if (ban.has_value()) {
             std::string msg = "{orange}[Blocked]{default} You are blocked from using VoxRelay";

@@ -2,21 +2,108 @@
 #include "core/Config.hpp"
 #include "core/Json.hpp"
 #include "core/Logger.hpp"
+#include "core/ProcessMonitor.hpp"
+#include "core/Utils.hpp"
 #include "net/HttpClient.hpp"
 #include "net/Socket.hpp"
 #include "net/SourceRCON.hpp"
 
 #include <atomic>
 #include <csignal>
+#include <cstdlib>
+#include <iomanip>
 #include <iostream>
 #include <string>
+#include <thread>
 
 namespace {
 
 std::atomic<bool> gStopRequested{false};
+std::atomic<int> gSigCount{0};
 
 void HandleSignal(int) {
+    int c = ++gSigCount;
     gStopRequested = true;
+    if (c >= 2) {
+        std::_Exit(0);
+    }
+}
+
+void PrintCliCommands() {
+    std::cout
+        << "CLI Console Commands:\n"
+        << "  +quit / +exit   Cleanly shut down VoxRelay\n"
+        << "  +pm             Show live Performance Monitor (CPU, RAM, threads, handles)\n"
+        << "  +fm             Free unused working-set memory\n"
+        << "  +log [N]        Show last N log lines (default: 20)\n"
+        << "  +reload         Reload config, triggers, admins, and ban database\n"
+        << "  +stopall        Stop all active audio clips and clear queue\n"
+        << "  +bans           List active VoxRelay bans\n"
+        << "  +help           Show this command list\n"
+        << "  !<cmd>          Execute any in-game command as CONSOLE\n";
+}
+
+void StartCliConsole(voxrelay::VoxRelayHandler& handler) {
+    std::thread([&handler]() {
+        std::string line;
+        while (!gStopRequested.load() && std::getline(std::cin, line)) {
+            line = voxrelay::Utils::Trim(line);
+            if (line.empty()) continue;
+
+            std::string low = voxrelay::Utils::ToLower(line);
+            if (low == "+quit" || low == "+exit") {
+                gStopRequested = true;
+                break;
+            } else if (low == "+help") {
+                PrintCliCommands();
+            } else if (low == "+pm") {
+                auto st = voxrelay::ProcessMonitor::Instance().Sample();
+                std::cout << std::fixed << std::setprecision(1)
+                          << "[PM] PID: " << st.pid
+                          << " | CPU: " << st.cpuPercent << "% (Peak: " << st.peakCpuPercent << "%, Spikes: " << st.cpuSpikeCount << ")"
+                          << " | Mem: " << voxrelay::Utils::HumanSize(static_cast<int64_t>(st.privateBytes))
+                          << " | RAM: " << voxrelay::Utils::HumanSize(static_cast<int64_t>(st.workingSetBytes))
+                          << " (Peak: " << voxrelay::Utils::HumanSize(static_cast<int64_t>(st.peakWorkingSetBytes)) << ")"
+                          << " | Threads: " << st.threadCount
+                          << " | Handles: " << st.handleCount
+                          << " | Uptime: " << static_cast<int64_t>(st.uptimeSeconds) << "s\n";
+            } else if (low == "+fm") {
+                auto before = voxrelay::ProcessMonitor::Instance().Sample();
+                voxrelay::ProcessMonitor::Instance().TrimMemory();
+                auto after = voxrelay::ProcessMonitor::Instance().Sample();
+                std::cout << "[FM] Trimmed RAM: "
+                          << voxrelay::Utils::HumanSize(static_cast<int64_t>(before.workingSetBytes))
+                          << " -> "
+                          << voxrelay::Utils::HumanSize(static_cast<int64_t>(after.workingSetBytes)) << "\n";
+            } else if (low.rfind("+log", 0) == 0) {
+                size_t n = 20;
+                if (line.size() > 5) {
+                    try { n = static_cast<size_t>(std::stoul(line.substr(5))); } catch (...) {}
+                }
+                for (const auto& entry : voxrelay::Logger::Instance().RecentLogs(n)) {
+                    std::cout << entry << "\n";
+                }
+            } else if (low == "+reload") {
+                handler.TriggerReload();
+                std::cout << "[CLI] Configuration reloaded.\n";
+            } else if (low == "+stopall") {
+                handler.StopAllAudio();
+                std::cout << "[CLI] Stopped all audio.\n";
+            } else if (low == "+bans") {
+                if (auto* bm = handler.GetBanManager()) {
+                    auto bans = bm->ActiveBans();
+                    std::cout << "[CLI] Active bans (" << bans.size() << "):\n";
+                    for (const auto& b : bans) {
+                        std::cout << "  #" << b.id << " " << b.name << " (" << b.uniqueId << ") - " << b.reason << "\n";
+                    }
+                }
+            } else if (line[0] == '!') {
+                handler.ExecConsoleCommand(line);
+            } else {
+                std::cout << "Unknown CLI command. Type +help for available commands.\n";
+            }
+        }
+    }).detach();
 }
 
 void PrintHelp() {
@@ -151,6 +238,7 @@ int main(int argc, char** argv) {
         [&handler](const std::string& cmd) { handler.ExecConsoleCommand(cmd); }
     );
     rconServer.Start();
+    StartCliConsole(handler);
 
     handler.Run(gStopRequested);
 
@@ -158,5 +246,5 @@ int main(int argc, char** argv) {
     handler.StopAllAudio();
     rconServer.Stop();
     voxrelay::SocketRuntime::Cleanup();
-    return 0;
+    std::_Exit(0);
 }
