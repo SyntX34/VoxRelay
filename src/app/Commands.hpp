@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/AccessManager.hpp"
+#include "game/BanManager.hpp"
 #include "game/Player.hpp"
 #include "game/PlayerManager.hpp"
 #include "game/TriggerManager.hpp"
@@ -26,6 +27,7 @@ class BaseCommand {
 public:
     BaseCommand(VoxRelay& app,
                 AccessManager& accessManager,
+                BanManager& banManager,
                 PlayerManager& playerManager,
                 AudioManager& audioManager,
                 TriggerManager& triggerManager);
@@ -50,6 +52,7 @@ protected:
 
     VoxRelay& app_;
     AccessManager& accessManager_;
+    BanManager& banManager_;
     PlayerManager& playerManager_;
     AudioManager& audioManager_;
     TriggerManager& triggerManager_;
@@ -60,6 +63,7 @@ protected:
 
 std::vector<std::unique_ptr<BaseCommand>> CreateAllCommands(VoxRelay& app,
                                                             AccessManager& accessManager,
+                                                            BanManager& banManager,
                                                             PlayerManager& playerManager,
                                                             AudioManager& audioManager,
                                                             TriggerManager& triggerManager);

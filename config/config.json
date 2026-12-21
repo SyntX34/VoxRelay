@@ -6,7 +6,7 @@
 
 	"Chat":
 	{
-		"Prefix": "{darkblue}[VoxRelay]: {default}",
+		"Prefix": "{cyan}[VoxRelay]{default} » ",
 		"MaxLineLength": 244,
 		"MaxTotalLength": 976
 	},
@@ -474,6 +474,31 @@
 			"triggers": [
 				{
 					"command": "!players"
+				}
+			]
+		},
+		"VoxBan": {
+			"level": 3,
+			"triggers": [
+				{
+					"command": "!voxban"
+				},
+				{
+					"command": "!voxunban"
+				},
+				{
+					"command": "!voxbans"
+				}
+			]
+		},
+		"VoxHelp": {
+			"level": 0,
+			"triggers": [
+				{
+					"command": "!voxhelp"
+				},
+				{
+					"command": "!vhelp"
 				}
 			]
 		}

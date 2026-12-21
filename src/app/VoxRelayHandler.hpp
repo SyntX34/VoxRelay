@@ -5,6 +5,7 @@
 #include "audio/AudioManager.hpp"
 #include "core/Config.hpp"
 #include "game/AccessManager.hpp"
+#include "game/BanManager.hpp"
 #include "game/PlayerManager.hpp"
 #include "game/Sourcemod.hpp"
 #include "game/TriggerManager.hpp"
@@ -31,6 +32,7 @@ public:
     PlayerManager* GetPlayerManager() { return playerManager_.get(); }
     TriggerManager* GetTriggerManager() { return triggerManager_.get(); }
     AccessManager* GetAccessManager() { return accessManager_.get(); }
+    BanManager* GetBanManager() { return banManager_.get(); }
     bool IsConnected() const { return asyncClient_ && asyncClient_->IsConnected(); }
     void TriggerReload() { if (app_) app_->Reload(); }
 
@@ -41,6 +43,7 @@ private:
 
     Config& config_;
     std::unique_ptr<AccessManager> accessManager_;
+    std::unique_ptr<BanManager> banManager_;
     std::unique_ptr<TriggerManager> triggerManager_;
     std::unique_ptr<SourcemodConfig> sourcemodConfig_;
     std::unique_ptr<AsyncClient> asyncClient_;

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -768,7 +769,7 @@ public:
             for (const auto& kw : banned.AsArray()) {
                 std::string kwLow = Utils::ToLower(kw.AsString());
                 if (!kwLow.empty() && titleLow.find(kwLow) != std::string::npos) {
-                    app_.SayChat("{darkred}[YouTube]{default} " + title + " has been flagged as inappropriate content, skipping");
+                    app_.SayChat("{orange}[YouTube]{default} " + title + " has been flagged as inappropriate content, skipping");
                     return 1;
                 }
             }
@@ -776,7 +777,7 @@ public:
 
         std::string dur = Utils::FormatDuration(info->Get("duration").AsInt(0));
         int64_t views = info->Get("view_count").AsInt(0);
-        app_.SayChat("{darkred}[YouTube]{default} " + title + " | " + dur + " | " + std::to_string(views));
+        app_.SayChat("{lime}[YouTube]{default} " + title + " | " + dur + " | " + std::to_string(views));
 
         auto clip = audioManager_.CreateClip(player, streamUrl);
         if (!clip) {
@@ -934,7 +935,7 @@ public:
             return 1;
         }
         size_t count = audioManager_.StopAll();
-        app_.SayChat("{darkred}[VoxRelay]{default} All audio (" + std::to_string(count) +
+        app_.SayChat("{cyan}[VoxRelay]{default} All audio (" + std::to_string(count) +
                      " clips) stopped by " + player->name + ".");
         return 0;
     }
@@ -1322,15 +1323,138 @@ public:
     }
 };
 
+class VoxBanCommand : public BaseCommand {
+public:
+    using BaseCommand::BaseCommand;
+    std::string Name() const override { return "VoxBan"; }
+
+    int Execute(const std::string& cmd, const std::string& args, const std::shared_ptr<Player>& admin) override {
+        std::string cmdLow = Utils::ToLower(cmd);
+        if (cmdLow == "!voxbans") {
+            auto bans = banManager_.ActiveBans();
+            if (bans.empty()) {
+                app_.SayPrivate(admin, "No active VoxRelay bans.");
+                return 0;
+            }
+            std::ostringstream oss;
+            oss << "Active bans (" << bans.size() << "): ";
+            for (size_t i = 0; i < bans.size() && i < 10; ++i) {
+                if (i > 0) oss << " | ";
+                oss << bans[i].name << " (" << bans[i].uniqueId << ")";
+            }
+            app_.SayPrivate(admin, oss.str());
+            return 0;
+        }
+
+        if (cmdLow == "!voxunban") {
+            if (args.empty()) {
+                app_.SayPrivate(admin, "Usage: !voxunban <steamid|name>");
+                return 1;
+            }
+            if (banManager_.RemoveBan(args)) {
+                app_.SayChat("{lime}[Unban]{default} Unblocked '" + args + "' from VoxRelay (by " + admin->name + ").");
+            } else {
+                app_.SayPrivate(admin, "No matching ban found for: " + args);
+            }
+            return 0;
+        }
+
+        /* !voxban <target|#userid|steamid> [minutes] [reason] */
+        if (args.empty()) {
+            app_.SayPrivate(admin, "Usage: !voxban <player|#userid|steamid> [minutes=0(perm)] [reason]");
+            return 1;
+        }
+
+        std::istringstream iss(args);
+        std::string targetToken;
+        iss >> targetToken;
+
+        int64_t minutes = 0;
+        std::string reason;
+        std::string nextTok;
+        if (iss >> nextTok) {
+            try {
+                size_t idx = 0;
+                minutes = std::stoll(nextTok, &idx);
+                if (idx != nextTok.size()) {
+                    minutes = 0;
+                    reason = nextTok;
+                }
+            } catch (...) {
+                minutes = 0;
+                reason = nextTok;
+            }
+            std::string rest;
+            std::getline(iss, rest);
+            if (!rest.empty()) {
+                reason = reason.empty() ? Utils::Trim(rest) : (reason + " " + Utils::Trim(rest));
+            }
+        }
+
+        std::shared_ptr<Player> target;
+        if (!targetToken.empty() && targetToken[0] == '#') {
+            try {
+                target = playerManager_.FindUserId(std::stoi(targetToken.substr(1)));
+            } catch (...) {}
+        } else {
+            std::string qLow = Utils::ToLower(targetToken);
+            for (const auto& p : playerManager_.AllPlayers()) {
+                if (Utils::ToLower(p->name).find(qLow) != std::string::npos || p->uniqueId == targetToken) {
+                    target = p;
+                    break;
+                }
+            }
+        }
+
+        BanEntry entry;
+        if (target) {
+            if (target->admin.level >= admin->admin.level && admin->index != 0) {
+                app_.SayPrivate(admin, "Cannot block a user with equal or higher level.");
+                return 1;
+            }
+            entry.uniqueId = target->uniqueId;
+            entry.name = target->name;
+            audioManager_.OnDisconnect(target);
+        } else {
+            entry.uniqueId = targetToken;
+            entry.name = targetToken;
+        }
+        entry.reason = reason.empty() ? "Blocked by admin" : reason;
+        entry.bannedBy = admin->name;
+        entry.expiresAtEpoch = minutes > 0 ? (static_cast<int64_t>(std::time(nullptr)) + minutes * 60) : 0;
+
+        banManager_.AddBan(entry);
+        std::string durStr = minutes > 0 ? (std::to_string(minutes) + " min") : "Permanent";
+        app_.SayChat("{orange}[Ban]{default} Blocked " + entry.name + " from VoxRelay (" + durStr + " | " + entry.reason + ").");
+        return 0;
+    }
+};
+
+class VoxHelpCommand : public BaseCommand {
+public:
+    using BaseCommand::BaseCommand;
+    std::string Name() const override { return "VoxHelp"; }
+
+    int Execute(const std::string&, const std::string&, const std::shared_ptr<Player>& player) override {
+        app_.SayPrivate(player, "{cyan}Public:{default} !search, !players, !votedisable, !w, !ud, !access | {lime}Audio:{default} !yt/!yts, !tplay, !queue, !say, !tsay, !random, !history, !replay");
+        if (player->admin.level >= 3) {
+            app_.SayPrivate(player, "{orange}Admin:{default} !stop, !stopall, !skip, !clearqueue, !volume/!pitch/!speed/!bass/!fxreset, !voxban, !voxunban, !voxbans, !enable, !disable, !reload");
+        }
+        return 0;
+    }
+};
+
 }
 
 BaseCommand::BaseCommand(VoxRelay& app,
                          AccessManager& accessManager,
+                         BanManager& banManager,
                          PlayerManager& playerManager,
                          AudioManager& audioManager,
                          TriggerManager& triggerManager)
     : app_(app),
       accessManager_(accessManager),
+      banManager_(banManager),
       playerManager_(playerManager),
       audioManager_(audioManager),
       triggerManager_(triggerManager) {}
@@ -1387,40 +1511,43 @@ int BaseCommand::ExecuteRegex(const std::string&, const std::smatch&,
 
 std::vector<std::unique_ptr<BaseCommand>> CreateAllCommands(VoxRelay& app,
                                                             AccessManager& accessManager,
+                                                            BanManager& banManager,
                                                             PlayerManager& playerManager,
                                                             AudioManager& audioManager,
                                                             TriggerManager& triggerManager) {
     std::vector<std::unique_ptr<BaseCommand>> cmds;
-    cmds.push_back(std::make_unique<URLFilterCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<AccessCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<WhoCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<WolframAlphaCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<UrbanDictionaryCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<OpenWeatherCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<WUndergroundCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<VoteDisableCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<VoiceTriggerCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<RandomCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<SearchCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<PlayMusicCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<YouTubeSearchCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<SayCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<TranslateSayCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<DECTalkCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<StopCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<StopAllCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<EnableCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<DisableCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<AdminAccessCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<ReloadCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<ExecCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<QueueCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<SkipCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<ClearQueueCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<AudioFxCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<HistoryCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<ServerCmdCommand>(app, accessManager, playerManager, audioManager, triggerManager));
-    cmds.push_back(std::make_unique<PlayersCommand>(app, accessManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<URLFilterCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<AccessCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<WhoCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<WolframAlphaCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<UrbanDictionaryCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<OpenWeatherCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<WUndergroundCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<VoteDisableCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<VoiceTriggerCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<RandomCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<SearchCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<PlayMusicCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<YouTubeSearchCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<SayCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<TranslateSayCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<DECTalkCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<StopCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<StopAllCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<EnableCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<DisableCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<AdminAccessCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<ReloadCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<ExecCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<QueueCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<SkipCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<ClearQueueCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<AudioFxCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<HistoryCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<ServerCmdCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<PlayersCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<VoxBanCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
+    cmds.push_back(std::make_unique<VoxHelpCommand>(app, accessManager, banManager, playerManager, audioManager, triggerManager));
     return cmds;
 }
 

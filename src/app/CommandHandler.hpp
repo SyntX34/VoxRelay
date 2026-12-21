@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/Commands.hpp"
+#include "game/BanManager.hpp"
 
 #include <memory>
 #include <mutex>
@@ -13,6 +14,7 @@ class CommandHandler {
 public:
     CommandHandler(VoxRelay& app,
                    AccessManager& accessManager,
+                   BanManager& banManager,
                    PlayerManager& playerManager,
                    AudioManager& audioManager,
                    TriggerManager& triggerManager);
@@ -24,6 +26,7 @@ public:
 private:
     VoxRelay& app_;
     AccessManager& accessManager_;
+    BanManager& banManager_;
     PlayerManager& playerManager_;
     AudioManager& audioManager_;
     TriggerManager& triggerManager_;

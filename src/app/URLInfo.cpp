@@ -3,6 +3,7 @@
 #include "core/Process.hpp"
 #include "core/Utils.hpp"
 #include "net/HttpClient.hpp"
+#include "net/Socket.hpp"
 
 #include <cstring>
 #include <filesystem>
@@ -142,24 +143,50 @@ int URLInfo::ParseUrlRealTime(const std::string& url) {
     return Utils::ParseTime(timeStr);
 }
 
+std::string EffectiveProxy(const std::string& proxy) {
+    if (proxy.empty()) return "";
+    if (proxy.find("127.0.0.1") != std::string::npos || proxy.find("localhost") != std::string::npos) {
+        size_t colon = proxy.rfind(':');
+        if (colon != std::string::npos) {
+            try {
+                uint16_t port = static_cast<uint16_t>(std::stoi(proxy.substr(colon + 1)));
+                TcpSocket probe;
+                if (!probe.Connect("127.0.0.1", port, 300)) {
+                    return "";
+                }
+                probe.Close();
+            } catch (...) {}
+        }
+    }
+    return proxy;
+}
+
 std::optional<Json> URLInfo::GetYoutubeInfo(const std::string& url,
                                             const std::string& proxy,
                                             const std::string& cookies,
                                             const std::string& ytDlpBin) {
     std::string cleanUrl = CleanYoutubeUrl(url);
     std::string lower = Utils::ToLower(cleanUrl);
+    std::string activeProxy = EffectiveProxy(proxy);
 
-    std::vector<std::string> cmd = {ytDlpBin, "--dump-json"};
+    std::vector<std::string> cmd = {
+        ytDlpBin,
+        "--dump-json",
+        "--no-warnings",
+        "--no-check-certificate",
+        "--js-runtimes", "node",
+        "--extractor-args", "youtube:player_client=android_vr,tv,ios,web;player_skip=configs"
+    };
     if (lower.find("ytsearch") == std::string::npos &&
         lower.find("playlist") == std::string::npos &&
         lower.find("list=") == std::string::npos) {
         cmd.push_back("--no-playlist");
     }
-    if (!proxy.empty()) {
+    if (!activeProxy.empty()) {
         cmd.push_back("--proxy");
-        cmd.push_back(proxy);
+        cmd.push_back(activeProxy);
     }
-    if (!cookies.empty() && std::filesystem::exists(cookies)) {
+    if (!cookies.empty() && std::filesystem::exists(cookies) && std::filesystem::file_size(cookies) > 100) {
         cmd.push_back("--cookies");
         cmd.push_back(cookies);
     }
@@ -206,9 +233,9 @@ std::optional<Json> URLInfo::GetFirstValidEntry(const Json::Array& entries,
 }
 
 std::string URLInfo::GetAudioStreamUrl(const Json& info,
-                                       const std::string& proxy,
-                                       const std::string& cookies,
-                                       const std::string& ytDlpBin) {
+                                       const std::string&,
+                                       const std::string&,
+                                       const std::string&) {
     std::string targetUrl;
     std::string vid = info.Get("id").AsString();
     if (!vid.empty()) {
@@ -218,37 +245,9 @@ std::string URLInfo::GetAudioStreamUrl(const Json& info,
         if (targetUrl.empty()) targetUrl = info.Get("url").AsString();
         targetUrl = CleanYoutubeUrl(targetUrl);
     }
-
-    std::vector<std::string> cmd = {
-        ytDlpBin,
-        "--no-playlist",
-        "--extractor-args", "youtube:player_client=ios,android,tv_embedded,web",
-        "-f", "bestaudio/best",
-        "-g"
-    };
-    if (!proxy.empty()) {
-        cmd.push_back("--proxy");
-        cmd.push_back(proxy);
-    }
-    if (!cookies.empty() && std::filesystem::exists(cookies)) {
-        cmd.push_back("--cookies");
-        cmd.push_back(cookies);
-    }
-    cmd.push_back(targetUrl);
-
-    ProcessResult res = ChildProcess::RunCapture(cmd);
-    if (res.exitCode != 0 || res.stdoutData.empty()) {
-        return "";
-    }
-
-    std::istringstream iss(res.stdoutData);
-    std::string line;
-    std::string lastNonEmpty;
-    while (std::getline(iss, line)) {
-        line = Utils::Trim(line);
-        if (!line.empty()) lastNonEmpty = line;
-    }
-    return lastNonEmpty;
+    if (targetUrl.empty()) return "";
+    /* Direct yt-dlp pipe scheme prevents 403 IP-mismatch and expired CDN URLs. */
+    return "ytdlp://" + targetUrl;
 }
 
 }

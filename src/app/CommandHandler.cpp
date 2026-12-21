@@ -4,16 +4,19 @@
 #include "core/Utils.hpp"
 
 #include <algorithm>
+#include <ctime>
 
 namespace voxrelay {
 
 CommandHandler::CommandHandler(VoxRelay& app,
                                AccessManager& accessManager,
+                               BanManager& banManager,
                                PlayerManager& playerManager,
                                AudioManager& audioManager,
                                TriggerManager& triggerManager)
     : app_(app),
       accessManager_(accessManager),
+      banManager_(banManager),
       playerManager_(playerManager),
       audioManager_(audioManager),
       triggerManager_(triggerManager) {}
@@ -21,7 +24,7 @@ CommandHandler::CommandHandler(VoxRelay& app,
 void CommandHandler::Setup() {
     std::lock_guard<std::mutex> lock(mutex_);
     commands_.clear();
-    commands_ = CreateAllCommands(app_, accessManager_, playerManager_, audioManager_, triggerManager_);
+    commands_ = CreateAllCommands(app_, accessManager_, banManager_, playerManager_, audioManager_, triggerManager_);
     std::sort(commands_.begin(), commands_.end(), [](const auto& a, const auto& b) {
         return a->Order() > b->Order();
     });
@@ -62,6 +65,21 @@ void CommandHandler::HandleCommand(const std::string& rawLine, const std::shared
     }
 
     int level = player->admin.level;
+    if (player->index != 0) {
+        auto ban = banManager_.CheckBan(player->uniqueId);
+        if (ban.has_value()) {
+            std::string msg = "{orange}[Blocked]{default} You are blocked from using VoxRelay";
+            if (!ban->reason.empty()) msg += " (" + ban->reason + ")";
+            if (ban->expiresAtEpoch > 0) {
+                int64_t rem = ban->expiresAtEpoch - static_cast<int64_t>(std::time(nullptr));
+                if (rem > 0) msg += " | " + std::to_string((rem + 59) / 60) + " min left";
+            } else {
+                msg += " | Permanent";
+            }
+            app_.SayPrivate(player, msg);
+            return;
+        }
+    }
     std::string deniedMsg;
     int ret = -1;
     bool hasRet = false;

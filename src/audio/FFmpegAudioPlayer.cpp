@@ -4,6 +4,7 @@
 #include "core/Utils.hpp"
 
 #include <chrono>
+#include <filesystem>
 
 namespace voxrelay {
 
@@ -36,8 +37,12 @@ bool FFmpegAudioPlayer::PlayURI(const std::string& uri,
                                 std::optional<int> position,
                                 const std::vector<std::string>& extraArgs) {
     bool isLocal = false;
+    bool isYtDlpPipe = false;
     std::string filePath = uri;
-    if (filePath.rfind("file:///", 0) == 0) {
+    if (filePath.rfind("ytdlp://", 0) == 0) {
+        filePath = filePath.substr(8);
+        isYtDlpPipe = true;
+    } else if (filePath.rfind("file:///", 0) == 0) {
         filePath = filePath.substr(8);
         isLocal = true;
     } else if (filePath.rfind("file://", 0) == 0) {
@@ -50,6 +55,7 @@ bool FFmpegAudioPlayer::PlayURI(const std::string& uri,
     const Json& toolsCfg = app_.GetConfig().Get("Tools");
     std::string ffmpegBin = toolsCfg.Get("FFmpegPath").AsString("ffmpeg");
     std::string curlBin = toolsCfg.Get("CurlPath").AsString("curl");
+    std::string ytDlpBin = toolsCfg.Get("YtDlpPath").AsString("yt-dlp");
 
     std::vector<std::string> curlCmd;
     std::vector<std::string> ffmpegCmd = {ffmpegBin, "-nostdin"};
@@ -62,6 +68,36 @@ bool FFmpegAudioPlayer::PlayURI(const std::string& uri,
         }
         ffmpegCmd.push_back("-i");
         ffmpegCmd.push_back(filePath);
+    } else if (isYtDlpPipe) {
+        /* Stream directly from yt-dlp (-o -) through WARP proxy into FFmpeg stdin. */
+        curlCmd = {
+            ytDlpBin,
+            "-o", "-",
+            "-f", "bestaudio/best",
+            "--no-playlist",
+            "--no-warnings",
+            "--no-check-certificate",
+            "--js-runtimes", "node",
+            "--extractor-args", "youtube:player_client=android_vr,tv,ios,web;player_skip=configs"
+        };
+        if (!proxy_.empty()) {
+            curlCmd.push_back("--proxy");
+            curlCmd.push_back(proxy_);
+        }
+        std::string cookies = app_.GetConfig().Get("Command").Get("YouTubeSearch").Get("parameters").Get("cookies").AsString();
+        if (!cookies.empty() && std::filesystem::exists(cookies) && std::filesystem::file_size(cookies) > 100) {
+            curlCmd.push_back("--cookies");
+            curlCmd.push_back(cookies);
+        }
+        curlCmd.push_back(filePath);
+
+        if (position.has_value() && *position > 0) {
+            ffmpegCmd.push_back("-ss");
+            ffmpegCmd.push_back(Utils::FormatDuration(*position));
+            position_ = static_cast<double>(*position);
+        }
+        ffmpegCmd.push_back("-i");
+        ffmpegCmd.push_back("pipe:0");
     } else {
         curlCmd = {
             curlBin, "-s", "-L", "--compressed",

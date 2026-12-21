@@ -21,6 +21,9 @@ void VoxRelayHandler::InitModules() {
     accessManager_ = std::make_unique<AccessManager>(config_.Folder());
     accessManager_->Load();
 
+    banManager_ = std::make_unique<BanManager>(config_.Folder());
+    banManager_->Load();
+
     triggerManager_ = std::make_unique<TriggerManager>(config_.Folder(), config_);
     triggerManager_->Load();
 
@@ -46,7 +49,7 @@ void VoxRelayHandler::InitModules() {
 
     audioManager_ = std::make_unique<AudioManager>(*app_);
     playerManager_ = std::make_unique<PlayerManager>(*app_, *audioManager_, *accessManager_, *sourcemodConfig_);
-    commandHandler_ = std::make_unique<CommandHandler>(*app_, *accessManager_, *playerManager_, *audioManager_, *triggerManager_);
+    commandHandler_ = std::make_unique<CommandHandler>(*app_, *accessManager_, *banManager_, *playerManager_, *audioManager_, *triggerManager_);
 }
 
 void VoxRelayHandler::ConnectAndHook(const std::atomic<bool>& stopFlag) {
@@ -94,6 +97,7 @@ void VoxRelayHandler::OnReload() {
     Logger::Instance().Info("VoxRelayHandler", "Full configuration reload triggered");
     config_.Load();
     accessManager_->Load();
+    banManager_->Load();
     triggerManager_->Load();
     sourcemodConfig_->Load();
     for (auto& player : playerManager_->AllPlayers()) {

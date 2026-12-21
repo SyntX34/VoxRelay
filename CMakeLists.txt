@@ -26,6 +26,7 @@ set(VOXRELAY_CORE_SOURCES
     src/net/SourceRCON.cpp
     src/game/Sourcemod.cpp
     src/game/AccessManager.cpp
+    src/game/BanManager.cpp
     src/game/TriggerManager.cpp
     src/game/Player.cpp
     src/game/PlayerManager.cpp

@@ -46,7 +46,7 @@ void VoxRelay::OnPublish(const Json& obj) {
 
 void VoxRelay::SayChat(const std::string& message, const std::shared_ptr<Player>& player) {
     const Json& chatCfg = config_.Get("Chat");
-    std::string prefix = chatCfg.Get("Prefix").AsString("{darkblue}[VoxRelay]: {default}");
+    std::string prefix = chatCfg.Get("Prefix").AsString("{cyan}[VoxRelay]{default} » ");
     size_t maxTotal = static_cast<size_t>(chatCfg.Get("MaxTotalLength").AsInt(976));
     size_t maxLine = static_cast<size_t>(chatCfg.Get("MaxLineLength").AsInt(244));
 
@@ -81,7 +81,7 @@ void VoxRelay::SayPrivate(const std::shared_ptr<Player>& player, const std::stri
     if (!player || player->index == 0) return;
 
     const Json& chatCfg = config_.Get("Chat");
-    std::string prefix = chatCfg.Get("Prefix").AsString("{darkblue}[VoxRelay]: {default}");
+    std::string prefix = chatCfg.Get("Prefix").AsString("{cyan}[VoxRelay]{default} » ");
     size_t maxTotal = static_cast<size_t>(chatCfg.Get("MaxTotalLength").AsInt(976));
     size_t maxLine = static_cast<size_t>(chatCfg.Get("MaxLineLength").AsInt(244));
 

@@ -54,7 +54,7 @@ int main() {
         assert(cfg.Load());
         assert(cfg.Get("SMAPIServer").Get("Port").AsInt() == 27014);
 
-        SourcemodConfig smCfg("config", cfg);
+        SourcemodConfig smCfg(cfg.Folder(), cfg);
         assert(smCfg.Load());
         auto flags = smCfg.FlagBitsToFlags(1u << 14);
         assert(flags.size() == 1 && flags[0] == "z");
